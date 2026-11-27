@@ -260,6 +260,19 @@ export function createDesktopAdapter(Desktop) {
       };
     },
 
+    /**
+     * ANSWER for a call that rings in the browser: SDK 3.0.1
+     * Desktop.actions.acceptWebRtcCall(), which does the same as Desktop's
+     * own Answer button for a browser (WebRTC) call. Desktop sends no reply,
+     * so the widget watches the call connect. A call to a desk or mobile
+     * phone is answered on that phone; then nothing happens here.
+     */
+    async answerCall() {
+      const actions = Desktop.actions;
+      if (!actions || typeof actions.acceptWebRtcCall !== 'function') throw codedError(STRINGS.answerUnavailable, 'NO_ANSWER');
+      actions.acceptWebRtcCall();
+    },
+
     /** Documented: Desktop.agentContact.end({interactionId}). Same as Desktop's own End button. */
     endCall(interactionId) {
       return Desktop.agentContact.end({ interactionId });

@@ -2,6 +2,8 @@
  * Small DOM helper. All dynamic text is set with textContent (never parsed
  * as HTML markup), so names and numbers from Webex can never inject markup.
  */
+import { timeOfDay } from '../utils/time.js';
+
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -24,10 +26,11 @@ export function setText(el, text) {
   if (el.textContent !== t) el.textContent = t;
 }
 
+/** A moment as "14:05", in Swedish time like the clock (see utils/time.js). */
 export function formatTime(ms) {
   if (!ms) return '';
   try {
-    return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return timeOfDay(new Date(ms));
   } catch {
     return '';
   }

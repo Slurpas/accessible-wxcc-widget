@@ -28,6 +28,7 @@ import { createStatusButtons, buildButtonDefs } from './components/status-button
 import { createCurrentCall, spokenNumber } from './components/current-call.js';
 import { createTeamList } from './components/team-list.js';
 import { createHistoryList } from './components/history-list.js';
+import { createClock } from './components/clock.js';
 import { sessionHistory, attachRecorder } from './services/call-history.js';
 import { parseTransferQueues, transferTarget } from './services/transfer-queues.js';
 import { h, setText } from './components/dom.js';
@@ -48,6 +49,8 @@ const LAYOUT_PROPS = ['agentId', 'teamId', 'channelsStatesMap', 'taskMap', 'tran
 const DIAL_TIMEOUT_MS = 30000;
 // A transfer Webex has not answered by then is reported as "not confirmed".
 const TRANSFER_TIMEOUT_MS = 30000;
+// A call still ringing this long after ANSWER was not answered (for example it rings on a desk phone).
+const ANSWER_TIMEOUT_MS = 6000;
 
 /** Only non-sensitive display preferences are stored (theme, text size). */
 function readPrefs() {
@@ -83,6 +86,7 @@ export class AccessibleWxccWidget extends HTMLElement {
     this._queueProblems = '';
     this._transfer = null; // last transfer request: {id, interactionId, label, target, phase, reason}
     this._transferSeq = 0;
+    this._answer = null; // last ANSWER press: {interactionId, phase, reason}
     this._built = false;
     this._session = 0;
     this._services = {};
@@ -201,9 +205,11 @@ export class AccessibleWxccWidget extends HTMLElement {
       onEnd: (c) => this._endCall(c),
       onCancel: () => this._announce(STRINGS.endCallCancelled),
       onTransfer: (c, q) => this._transferCall(c, q),
+      onAnswer: (c) => this._answerCall(c),
     });
     ui.history = createHistoryList({ onDial: (e) => this._dial(e), onCancel: () => this._announce(STRINGS.dialCancelled) });
     ui.team = createTeamList({ onRefresh: () => this._services.team && this._services.team.manualRefresh() });
+    ui.clock = createClock();
 
     ui.root = h(
       'div',
@@ -211,18 +217,30 @@ export class AccessibleWxccWidget extends HTMLElement {
       h(
         'div',
         { class: 'awx-grid' },
+        // Top bar: the clock, the small settings buttons out of the way, and
+        // the connection banner (its own row; between the two when wide).
         h(
           'div',
           { class: 'awx-header' },
-          h('p', { class: 'awx-title', text: STRINGS.widgetTitle }),
+          ui.clock.el,
           h('div', { class: 'awx-settings', role: 'group', 'aria-label': STRINGS.settings }, ui.themeBtn, ui.sizeBtn, ui.soundBtn),
+          ui.banner,
         ),
-        ui.banner,
-        // DOM (reading and focus) order: status, call, buttons, recent calls,
-        // team. On wide screens CSS places the buttons in their own scrolling
-        // column so a long list of idle codes never pushes the other panels
-        // out of view.
-        h('div', { class: 'awx-main' }, ui.status.el, ui.call.el, ui.buttons.el, ui.history.el, ui.team.el),
+        // Groups, in reading and focus order: what is happening now (status,
+        // call); what to do between calls (change status, call back); the team.
+        // CSS shows them in one, two or three columns by width (main.css,
+        // "Columns"); the order stays the same, so it always matches the screen.
+        h(
+          'div',
+          { class: 'awx-main' },
+          h('div', { class: 'awx-col awx-col-now' }, ui.status.el, ui.call.el),
+          h(
+            'div',
+            { class: 'awx-side' },
+            h('div', { class: 'awx-col awx-col-change' }, ui.buttons.el, ui.history.el),
+            h('div', { class: 'awx-col awx-col-team' }, ui.team.el),
+          ),
+        ),
       ),
       ui.polite,
       ui.assertive,
@@ -237,6 +255,7 @@ export class AccessibleWxccWidget extends HTMLElement {
     if (this._isRecorder()) return this._startRecorder();
     const session = ++this._session;
     const ui = this._ui;
+    ui.clock.start(); // needs nothing from Webex
     this._connection = 'loading';
     this._renderBanner();
     ui.status.update({ phase: 'loading', display: DISPLAY.LOADING });
@@ -290,9 +309,12 @@ export class AccessibleWxccWidget extends HTMLElement {
     clearTimeout(this._assertiveTimer);
     clearTimeout(this._dialTimer);
     clearTimeout(this._transferTimer);
+    clearTimeout(this._answerTimer);
+    if (this._ui) this._ui.clock.stop();
     this._dialPending = false;
     this._endingId = '';
     this._transfer = null;
+    this._answer = null;
     if (this._adapter) {
       try {
         this._adapter.cleanup();
@@ -458,9 +480,16 @@ export class AccessibleWxccWidget extends HTMLElement {
     if (t && t.phase !== 'pending' && !(snap.primary && snap.primary.interactionId === t.interactionId)) {
       this._transfer = null; // that call is gone, and its transfer result with it
     }
+    const a = this._answer;
+    if (a && !(snap.primary && snap.primary.interactionId === a.interactionId && snap.primary.callState === 'RINGING')) {
+      this._answer = null; // answered, or the caller gave up: nothing left to report
+      clearTimeout(this._answerTimer);
+    }
     this._ui.call.update(snap, {
       canEnd: this._canEndCalls(),
       pending: !!this._endingId,
+      canAnswer: !!this._adapter && typeof this._adapter.answerCall === 'function',
+      answer: this._answer,
       queues: this._adapter && typeof this._adapter.transferToQueue === 'function' ? this._queues : [],
       transfer: this._transfer,
     });
@@ -468,6 +497,40 @@ export class AccessibleWxccWidget extends HTMLElement {
 
   _transferPending() {
     return !!this._transfer && this._transfer.phase === 'pending';
+  }
+
+  /**
+   * ANSWER: does what Desktop's own Answer button does for a call ringing in
+   * the browser. Desktop sends no reply, so success is the call connecting;
+   * if it still rings after a few seconds, the agent is told to answer on the
+   * phone instead (the call may be ringing on a desk or mobile phone).
+   */
+  async _answerCall(call) {
+    const adapter = this._adapter;
+    if (!adapter || typeof adapter.answerCall !== 'function' || !call || call.callState !== 'RINGING') return;
+    if (this._answer && this._answer.interactionId === call.interactionId && this._answer.phase === 'pending') return;
+    const session = this._session;
+    const a = { interactionId: call.interactionId, phase: 'pending' };
+    this._answer = a;
+    this._renderCall();
+    this._announce(STRINGS.answering);
+    clearTimeout(this._answerTimer);
+    this._answerTimer = setTimeout(() => this._settleAnswer(a, 'unconfirmed'), ANSWER_TIMEOUT_MS);
+    try {
+      await adapter.answerCall(call.interactionId);
+    } catch (err) {
+      log.warn('Answer failed', err);
+      if (session === this._session) this._settleAnswer(a, 'failed', errorReason(err));
+    }
+  }
+
+  _settleAnswer(a, phase, reason = '') {
+    if (this._answer !== a) return; // answered, gone, or pressed again since
+    clearTimeout(this._answerTimer);
+    this._answer = { ...a, phase, reason };
+    this._renderCall();
+    this._announce(phase === 'failed' ? STRINGS.answerFailed(reason) : STRINGS.answerNotConfirmed, true);
+    this._audio.play('failure');
   }
 
   /** One press on a quick transfer button: blind transfer of this call to that queue. */

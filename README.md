@@ -6,9 +6,15 @@ built for a visually impaired agent/supervisor.
 It shows, in very large type:
 
 1. **MY STATUS**: the agent's current telephony status (READY, NOT READY + reason, BUSY, WRAP-UP …).
-2. **CHANGE STATUS**: always-visible, colour-coded buttons: READY plus one button per Idle/Not Ready reason configured in the tenant.
-3. **MY CURRENT CALL**: customer number, direction, queue name and call status, big quick transfer buttons (one press = blind transfer to a queue set in the Desktop layout) and END CALL.
-4. **MY TEAM** (optional): colleagues who are Ready or Not Ready, filtered to the agent's own team.
+2. **MY CURRENT CALL**: customer number, direction, queue name and call status; a big ANSWER button while a call rings; once connected, big quick transfer buttons (one press = blind transfer to a queue set in the Desktop layout) and END CALL.
+3. **CHANGE STATUS**: always-visible, colour-coded buttons: READY plus one button per Idle/Not Ready reason configured in the tenant.
+4. **RECENT CALLS**: this Desktop session's calls, newest first, with "Call" to ring a number back.
+5. **MY TEAM** (optional): colleagues who are Ready or Not Ready, filtered to the agent's own team.
+
+A big clock at the top shows the time in Sweden (24-hour), whatever the PC is set to. The
+panels are grouped by use: what is happening now (status, call), what to do between calls
+(change status, call back) and the team. A full Desktop page shows the groups as three
+columns; narrower pages two or one, always in the same order.
 
 No server, no database, no extra login, no stored credentials. The widget is one static
 JavaScript file that Desktop loads, and it talks to Webex only through Cisco's official
@@ -120,5 +126,5 @@ own runtime validation code.
 - **Team list is not a full roster.** Webex returns only agents who are Available or Idle and within the agent profile's buddy/consult scope. Colleagues on a call, in wrap-up or logged out are not listed (the panel says this). A complete roster with BUSY/WRAP-UP/OFFLINE needs the Agents Activities / real-time reporting APIs with an OAuth token and suitable scopes. That means a backend or token handling and is **not built** (see docs/API-AND-PERMISSIONS.md for options).
 - **Desktop disconnect detection** uses the browser's online/offline events plus Desktop's re-login events. The SDK exposes no "socket lost" event, so a server-side outage without a network drop shows up as failed status requests rather than a banner.
 - **Telephony channel only** in V1. The channel is a constructor parameter, so chat/email can be added later.
-- **Call history is not implemented.** It is optional in the specification, and persisting call data would need an approved design.
+- **Recent calls last for one Desktop session.** They are kept in memory only; persisting call data would need an approved design.
 - **Localisation:** English UI text; everything is in `src/i18n/strings.js` for translation (e.g. Swedish).

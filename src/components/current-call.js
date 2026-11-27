@@ -1,6 +1,10 @@
 /**
- * "MY CURRENT CALL" panel: large customer number, direction, queue, status,
- * quick transfer buttons and an END CALL button.
+ * "MY CURRENT CALL" panel: direction and status beside the title, then the
+ * large customer number and the queue, then the actions for the call's
+ * phase, always in the same place under the call information:
+ *
+ * - ringing: one big ANSWER button;
+ * - connected: the quick transfer buttons, then END CALL.
  *
  * - Transfer buttons (one per queue in the Desktop layout) transfer
  *   the call at once, without a second question: that is what they are for.
@@ -30,11 +34,32 @@ function transferNoteText(t) {
   return STRINGS.transferNotConfirmed(t.label);
 }
 
-export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTransfer = () => {} } = {}) {
+function answerNoteText(a) {
+  return a.phase === 'failed' ? STRINGS.answerFailed(a.reason || '') : STRINGS.answerNotConfirmed;
+}
+
+export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTransfer = () => {}, onAnswer = () => {} } = {}) {
   const empty = h('p', { class: 'call-empty', text: STRINGS.noCall });
-  const number = h('p', { class: 'call-number' });
+  // Focusable from code only: after ANSWER the keyboard lands on the number, which a screen reader then reads.
+  const number = h('p', { class: 'call-number', tabindex: '-1' });
+
+  // ANSWER while the call rings. aria-disabled (not disabled) keeps focus on it while busy.
+  const answerLabel = h('span', { class: 'call-answer-label', text: STRINGS.answer });
+  const answerBtn = h(
+    'button',
+    { type: 'button', class: 'call-answer-btn', hidden: true },
+    h('span', { class: 'btn-icon', 'aria-hidden': 'true', text: '☎' }),
+    answerLabel,
+  );
+  const answerNote = h('p', { class: 'call-answer-note', tabindex: '-1', hidden: true });
+  answerBtn.addEventListener('click', () => {
+    if (answerBtn.getAttribute('aria-disabled') === 'true') return;
+    if (current) onAnswer(current);
+  });
   const dir = h('span', { class: 'badge badge-dir' });
   const state = h('span', { class: 'badge badge-state' });
+  // Beside the panel title, so the call information takes one row less.
+  const badges = h('p', { class: 'call-badges', hidden: true }, dir, state);
   const queue = h('dd', { class: 'call-queue' });
   // Only the queue: the customer number is already shown large above, and for
   // outdials the "queue" is the outdial entry point, which the agent does not need.
@@ -106,13 +131,10 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
     if (key === queueKey) return;
     queueKey = key;
     queueButtons = queues.map((q) => {
+      // Text only, no icon: the group title says what the buttons do, and the
+      // room goes to the label so three short ones fit on a row.
       const labelEl = h('span', { class: 'call-xfer-label', text: q.label });
-      const btn = h(
-        'button',
-        { type: 'button', class: 'call-xfer-btn', 'aria-label': STRINGS.transferTo(q.label) },
-        h('span', { class: 'btn-icon', 'aria-hidden': 'true', text: '➜' }),
-        labelEl,
-      );
+      const btn = h('button', { type: 'button', class: 'call-xfer-btn', 'aria-label': STRINGS.transferTo(q.label) }, labelEl);
       btn.addEventListener('click', () => {
         // aria-disabled (not disabled) keeps focus on the button while busy.
         if (btn.getAttribute('aria-disabled') === 'true') return;
@@ -131,18 +153,19 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
     { class: 'call-active', hidden: true },
     h('p', { class: 'call-number-label', text: STRINGS.customerNumber }),
     number,
-    h('p', { class: 'call-badges' }, dir, state),
+    h('dl', { class: 'call-details' }, queueRow),
+    answerBtn,
+    answerNote,
     xfer,
     xferNote,
     actions,
-    h('dl', { class: 'call-details' }, queueRow),
     others,
   );
 
   const el = h(
     'section',
     { class: 'panel panel-call', 'aria-labelledby': 'awx-h-call' },
-    h('h2', { id: 'awx-h-call', class: 'panel-title', text: STRINGS.myCall }),
+    h('div', { class: 'panel-head call-head' }, h('h2', { id: 'awx-h-call', class: 'panel-title', text: STRINGS.myCall }), badges),
     empty,
     active,
     error,
@@ -150,10 +173,12 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
 
   /**
    * @param {object} snap ContactService snapshot
-   * @param {{canEnd?: boolean, pending?: boolean,
+   * @param {{canEnd?: boolean, pending?: boolean, canAnswer?: boolean,
+   *          answer?: {interactionId: string, phase: string, reason?: string} | null,
    *          queues?: {label: string, queueId?: string, queueName?: string}[],
    *          transfer?: {interactionId: string, label: string, target: string, phase: string, reason?: string} | null}} [opts]
    *   canEnd: the profile allows ending calls; pending: END CALL sent;
+   *   canAnswer: ANSWER is possible; answer: the last ANSWER press;
    *   queues: quick transfer buttons; transfer: the last transfer request
    */
   function update(snap, opts = {}) {
@@ -161,6 +186,7 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
     error.hidden = !(snap && snap.error);
     empty.hidden = !!c;
     active.hidden = !c;
+    badges.hidden = !c;
     const sameCall = c && current && c.interactionId === current.interactionId;
     current = c || null;
     if (!sameCall) confirming = false;
@@ -170,6 +196,23 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
     const focused = root && root.activeElement;
     const wasFocused = endConfirm.contains(focused);
     const xferHadFocus = xfer.contains(focused);
+    const answerHadFocus = answerBtn.contains(focused);
+
+    // ANSWER: only for a call that rings for the agent (an outdial rings the customer).
+    const ringing = !!c && telephony && c.callState === 'RINGING' && c.direction !== 'OUTBOUND';
+    const a = c && opts.answer && opts.answer.interactionId === c.interactionId ? opts.answer : null;
+    const answerPending = !!a && a.phase === 'pending';
+    answerBtn.hidden = !(opts.canAnswer && ringing);
+    answerBtn.setAttribute('aria-disabled', String(answerPending));
+    answerBtn.classList.toggle('is-pending', answerPending);
+    if (answerPending) answerBtn.setAttribute('aria-busy', 'true');
+    else answerBtn.removeAttribute('aria-busy');
+    setText(answerLabel, answerPending ? STRINGS.answerPending : STRINGS.answer);
+    answerNote.hidden = !(a && ringing && !answerPending);
+    if (!answerNote.hidden) {
+      answerNote.dataset.kind = a.phase;
+      setText(answerNote, answerNoteText(a));
+    }
 
     // Quick transfer
     const queues = Array.isArray(opts.queues) ? opts.queues : [];
@@ -198,6 +241,9 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
     if (wasFocused && !confirming && !endBtn.hidden) endBtn.focus();
     // The call left (transferred): keep the keyboard on the result, not on nothing.
     if (xferHadFocus && xfer.hidden && !xferNote.hidden) xferNote.focus();
+    // Answered: ANSWER goes away; the keyboard moves to the customer number, not to a
+    // transfer button (a second Enter must not transfer the call).
+    if (answerHadFocus && answerBtn.hidden && c) number.focus();
     if (!c) return;
     const shown = c.customerNumber || STRINGS.unknownNumber;
     setText(number, shown);

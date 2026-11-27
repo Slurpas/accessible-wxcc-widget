@@ -534,6 +534,107 @@ describe('<accessible-wxcc-widget>', () => {
     expect(qa('.call-xfer-btn')).toHaveLength(3);
   });
 
+  it('ANSWER: one big button while the call rings; after answering the keyboard lands on the number', async () => {
+    const answer = vi.spyOn(currentAdapter, 'answerCall');
+    await mount({}, { agentId: currentAdapter.agentId, transferQueues: QUEUES });
+    expect(q('.call-answer-btn').hidden).toBe(true); // no call
+    currentAdapter.controls.incomingCall();
+    await wait();
+    const btn = q('.call-answer-btn');
+    expect(btn.hidden).toBe(false);
+    expect(btn.textContent).toContain('ANSWER');
+    expect(q('.call-xfer').hidden).toBe(true); // nothing else to do while it rings
+    expect(q('.call-actions').hidden).toBe(true);
+
+    btn.focus();
+    btn.click();
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer).toHaveBeenCalledWith(expect.stringMatching(/^mock-call-/));
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.getAttribute('aria-busy')).toBe('true');
+    expect(btn.textContent).toContain('Answering…');
+    btn.click(); // ignored while answering
+    expect(answer).toHaveBeenCalledTimes(1);
+
+    await wait(80);
+    expect(q('.badge-state').textContent).toBe('CONNECTED');
+    expect(btn.hidden).toBe(true);
+    expect(q('.call-answer-note').hidden).toBe(true);
+    // Not a transfer button: a second Enter must never transfer the call.
+    expect(el.shadowRoot.activeElement).toBe(q('.call-number'));
+    expect(q('.call-xfer').hidden).toBe(false);
+  });
+
+  it('ANSWER: a call still ringing after a few seconds (desk phone) tells the agent to answer on the phone', async () => {
+    await mount({}, { agentId: currentAdapter.agentId });
+    currentAdapter.controls.incomingCall();
+    await wait();
+    const btn = q('.call-answer-btn');
+    const said = 'The call is still ringing. If you take calls on a phone, answer it there.';
+    vi.useFakeTimers();
+    try {
+      currentAdapter.controls.ignoreNextAnswer(); // Desktop does nothing, as for a call to a desk phone
+      btn.click();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(q('.sr-only[role="status"]').textContent).toBe('Answering the call…');
+      expect(btn.getAttribute('aria-disabled')).toBe('true'); // still waiting for the call to connect
+      expect(q('.call-answer-note').hidden).toBe(true);
+      await vi.advanceTimersByTimeAsync(5200);
+      expect(q('.sr-only[role="alert"]').textContent).toBe(said);
+      expect(q('.call-answer-note').hidden).toBe(false);
+      expect(q('.call-answer-note').textContent).toBe(said);
+      expect(q('.badge-state').textContent).toBe('RINGING');
+      expect(btn.getAttribute('aria-disabled')).toBe('false'); // can be pressed again
+      expect(btn.textContent).toContain('ANSWER');
+    } finally {
+      vi.useRealTimers();
+    }
+    currentAdapter.controls.answer(); // answered on the phone: the note goes with the ringing
+    await wait();
+    expect(q('.call-answer-note').hidden).toBe(true);
+    expect(btn.hidden).toBe(true);
+  });
+
+  it('ANSWER: a refusal from Desktop is announced at once, and the button can be pressed again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    currentAdapter.answerCall = vi.fn(async () => {
+      throw new Error('Mock: browser calling is not set up');
+    });
+    await mount({}, { agentId: currentAdapter.agentId });
+    currentAdapter.controls.incomingCall();
+    await wait();
+    q('.call-answer-btn').click();
+    await wait(80);
+    const said = 'The call could not be answered. Mock: browser calling is not set up.';
+    expect(q('.sr-only[role="alert"]').textContent).toBe(said);
+    expect(q('.call-answer-note').dataset.kind).toBe('failed');
+    expect(q('.call-answer-note').textContent).toBe(said);
+    expect(q('.call-answer-btn').getAttribute('aria-disabled')).toBe('false');
+    expect(warn).toHaveBeenCalledWith(expect.anything(), 'Answer failed', expect.anything());
+    warn.mockRestore();
+  });
+
+  it('ANSWER: no button when Desktop cannot answer for the widget', async () => {
+    delete currentAdapter.answerCall;
+    await mount({}, { agentId: currentAdapter.agentId });
+    currentAdapter.controls.incomingCall();
+    await wait();
+    expect(q('.badge-state').textContent).toBe('RINGING');
+    expect(q('.call-answer-btn').hidden).toBe(true);
+  });
+
+  it('groups the panels: now (status, call), between calls (change status, recent calls), the team; the clock on top', async () => {
+    await mount({}, { agentId: currentAdapter.agentId });
+    const titles = (sel) => [...q(sel).querySelectorAll('h2')].map((h) => h.textContent);
+    expect(titles('.awx-col-now')).toEqual(['My status', 'My current call']);
+    expect(titles('.awx-col-change')).toEqual(['Change status', 'Recent calls']);
+    expect(titles('.awx-col-team')).toEqual(['My team']);
+    expect(q('.awx-header .clock-time').textContent).toMatch(/^\d\d:\d\d$/);
+    expect(q('.awx-header .clock-zone').textContent).toBe('Swedish time');
+    expect(q('.awx-header .conn-banner')).not.toBeNull(); // between clock and settings when wide
+    expect(q('.status-since').textContent).toMatch(/^Since \d\d:\d\d$/); // same 24-hour Swedish time as the clock
+  });
+
   it('hides END CALL when the desktop profile does not allow ending calls', async () => {
     const latest = currentAdapter.getLatestData;
     currentAdapter.getLatestData = () => ({ ...latest(), isEndCallEnabled: false });

@@ -14,6 +14,8 @@ const sentences = (...parts) => parts.filter(Boolean).join(' ');
 export const STRINGS = {
   widgetTitle: 'Accessible agent panel',
 
+  clockZone: 'Swedish time',
+
   myStatus: 'My status',
   changeStatus: 'Change status',
   myCall: 'My current call',
@@ -83,6 +85,12 @@ export const STRINGS = {
   callAnnounceState: (state) => `Call status ${state}`,
   callAnnounceEnded: 'Call ended',
   callInfoUnavailable: 'Call information is not available right now.',
+  answer: 'ANSWER',
+  answerPending: 'Answering…',
+  answering: 'Answering the call…',
+  answerNotConfirmed: 'The call is still ringing. If you take calls on a phone, answer it there.',
+  answerFailed: (reason) => sentences('The call could not be answered.', sentence(reason)),
+  answerUnavailable: 'This Desktop cannot answer calls for the widget. Use Desktop’s own Answer button.',
   endCall: 'END CALL',
   endCallQuestion: 'End this call?',
   endCallYes: 'Yes, end call',

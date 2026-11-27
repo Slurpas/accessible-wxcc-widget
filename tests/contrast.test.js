@@ -55,6 +55,12 @@ for (const [name, t] of [['dark', dark], ['light', light]]) {
       expect(contrast(t.text, t.bg)).toBeGreaterThanOrEqual(7);
       expect(contrast(t.text, t['panel-bg'])).toBeGreaterThanOrEqual(7);
       expect(contrast(t['text-muted'], t['panel-bg'])).toBeGreaterThanOrEqual(7);
+      expect(contrast(t['text-muted'], t.bg)).toBeGreaterThanOrEqual(7); // "SWEDISH TIME" beside the clock
+    });
+    it('ANSWER stands out from the panel, and its busy (dashed) border shows >= 3:1', () => {
+      expect(contrast(t['current-ring'], t['panel-bg'])).toBeGreaterThanOrEqual(3);
+      const dash = ruleToken('.call-answer-btn.is-pending', 'border-color');
+      expect(contrast(t[dash], t['ready-bg'])).toBeGreaterThanOrEqual(3);
     });
     it('message banners >= 4.5:1', () => {
       expect(contrast(t['warn-bg'], t['warn-fg'])).toBeGreaterThanOrEqual(4.5);

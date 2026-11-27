@@ -158,6 +158,17 @@ Webex's `trackingId`, which Cisco support can look up. Check, in this order:
    sending its analyzerId` (or `id`). If Webex still refuses that queue, give
    Cisco support the `trackingId` from the failure line.
 
+## Answer
+
+While a call rings for the agent, "My current call" shows one big ANSWER button,
+where the transfer buttons and END CALL appear once the call is connected. It
+does what Desktop's own Answer button does for a call that rings in the browser
+(`Desktop.actions.acceptWebRtcCall()`); there is nothing to set in the layout.
+Desktop sends no reply, so the widget watches the call connect. For an agent who
+takes calls on a desk or mobile phone, ANSWER cannot pick up the phone: after
+about 6 seconds the widget says "The call is still ringing. If you take calls on
+a phone, answer it there."
+
 ## End call
 
 "END CALL" appears in "My current call" while a call is connected. It needs a
@@ -168,6 +179,15 @@ hidden when the desktop profile does not allow agents to end calls
 
 ## Placement notes
 
+- Size: the panels come in three groups: what is happening now (My status, My
+  current call), what to do between calls (Change status, with Recent calls under
+  it) and My team. On a full Desktop page (from about 1150 px wide at normal text
+  size) each group is a column; from about 760 px there are two columns (status and
+  call on the left, the rest on the right); narrower, one column. The widths grow
+  with the widget's own text size (Large, Extra large), so bigger text gets fewer,
+  wider columns. Give the page as much height as possible: each column scrolls on
+  its own when it does not fit, and the top bar shows the clock (Swedish time) and
+  the display settings.
 - Cisco: widgets receive events only while mounted. A navigation page unmounts
   when the agent switches page. When the agent returns, the widget re-reads the
   status from `channelsStatesMap` and the active call from `taskMap`/`getTaskMap()`,

@@ -37,6 +37,7 @@ const sdk = vi.hoisted(() => {
       vteamTransferV2: vi.fn(async () => ({ data: {} })),
     },
     dialer: { startOutdial: vi.fn(async () => ({ data: {} })), addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    actions: { acceptWebRtcCall: vi.fn() },
     logger: { createLogger: () => null },
   };
   return { Desktop, state };
@@ -82,6 +83,20 @@ describe('connectDesktop inside Desktop', () => {
     adapter.onDialerEvent('eOutdialFailed', onFail);
     adapter.cleanup();
     expect(sdk.Desktop.dialer.removeEventListener).toHaveBeenCalledWith('eOutdialFailed', onFail);
+  });
+
+  it("ANSWER does what Desktop's own Answer button does for a browser call, and says so when Desktop cannot", async () => {
+    const adapter = await connectDesktop();
+    await adapter.answerCall('call-1');
+    expect(sdk.Desktop.actions.acceptWebRtcCall).toHaveBeenCalledTimes(1);
+    const saved = sdk.Desktop.actions;
+    sdk.Desktop.actions = {};
+    try {
+      await expect(adapter.answerCall('call-1')).rejects.toThrow(STRINGS.answerUnavailable);
+    } finally {
+      sdk.Desktop.actions = saved;
+      adapter.cleanup();
+    }
   });
 
   describe('quick transfer to a queue, the way the team\'s v12 widget does it', () => {

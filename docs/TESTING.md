@@ -7,9 +7,21 @@ npm test          # all unit/UI tests
 npm run check     # tests + production build + bundle verification
 ```
 
-### Results: 3 Nov 2026, Node 24.13, Vitest 5.1, jsdom 30.1
+### Results: 27 Nov 2026, Node 24.13, Vitest 5.1, jsdom 30.1
 
-**13 test files, 180 tests, all passed.**
+**17 test files, 237 tests, all passed.** Added since 3 Nov (180 tests): quick transfer,
+ANSWER, the Swedish clock and the grouped layout. New and changed files:
+
+| File | Tests | Covers |
+|---|---|---|
+| `widget.test.js` | 42 | As below, plus **quick transfer** (one press, failure with Webex's reason, queue by name, no phone-number buttons, valid layout entries only) and **ANSWER** (only while ringing; "Answering…"; focus on the number after answering, never on a transfer button; "still ringing" note after 6 s; Desktop's refusal announced; no button when Desktop cannot answer), the panel groups and the clock in the top bar |
+| `current-call.test.js` | 3 | Call panel: ANSWER only for an inbound telephony call that rings (not outdials, chat or connected calls); direction and status beside the title; transfer buttons labelled by queue |
+| `clock.test.js` | 5 | Swedish time (Europe/Stockholm) with summer and winter time, 24-hour, the date after midnight; "Since" and other times match the clock; wakes just after each minute; not a live region |
+| `transfer-queues.test.js` | 13 | Layout `transferQueues` parsing (label, queueId or queueName, limits, phone numbers refused), queue lookup in Webex's list by ID then name |
+| `desktop-sdk.test.js` | 13 | As below, plus the transfer lookup (`vteamList` then `vteamTransferV2`, reload once, session ID from events kept in memory only, failures) and ANSWER through `Desktop.actions.acceptWebRtcCall()` |
+| `contrast.test.js` | 36 | As below, plus the transfer and ANSWER buttons against the panel and their busy borders, and the clock label on the page background |
+
+Earlier results (3 Nov 2026, 13 files, 180 tests):
 
 | File | Tests | Covers |
 |---|---|---|
@@ -27,8 +39,8 @@ npm run check     # tests + production build + bundle verification
 | `contrast.test.js` | 30 | WCAG contrast of every colour pair in both themes: chips ≥ 4.5:1, body text ≥ 7:1, borders/focus ≥ 3:1 |
 | `security.test.js` | 7 | No secrets, no direct network calls, no token access, storage only for prefs, no innerHTML/eval, no third-party URLs, logger strips payloads |
 
-Bundle verification (`scripts/verify-bundle.mjs`) passed: 350 KiB, no mock/demo code, no
-secret patterns, styles inlined. A smoke test that loads the **production bundle** in a page
+Bundle verification (`scripts/verify-bundle.mjs`) passed: 350 KiB on 3 Nov, 395 KiB on
+27 Nov; no mock/demo code, no secret patterns, styles inlined. A smoke test that loads the **production bundle** in a page
 without Desktop confirmed it registers the element and shows the "only works inside Webex
 Contact Center Desktop" message without throwing.
 
@@ -37,6 +49,15 @@ Contact Center Desktop" message without throwing.
 - Narrow (320 px), medium (600 px), two-column (900 px) and three-column (1400 px) containers, also with 17 long idle-code names (`dev/?codes=many`); dark and light themes; text
   size 100 % and 150 %. No horizontal scrolling at 320 px with Extra large text.
 - Pending/confirmed/failed status flows, call lifecycle, offline/online, unmount/remount.
+- 27 Nov 2026, layout by groups (frame 760 px high): one column below 38 em (760 px at
+  normal text size); two columns from 38 em (status and call left; Change status, Recent
+  calls and My team right); three columns from 57.5 em (1150 px). At 1400 px Recent
+  calls sits under Change status and END CALL is in view during a call; at 900 px the
+  demo banner pushes END CALL about 20 px below the fold (no banner in a real Desktop
+  session). With 17 idle codes Change status scrolls inside its panel and Recent calls stays
+  in view. Text size 150 % moves to fewer columns (the breakpoints are in em). ANSWER
+  while ringing, "Answering…", focus on the number after answering, and the "still
+  ringing" note (harness button "Widget ANSWER does nothing").
 
 ## 2. Manual tests in a Webex Contact Center tenant (pilot)
 
@@ -61,7 +82,7 @@ Record results in the table (Pass/Fail + notes). Never put real customer numbers
 | T12 | Disconnect | Unplug network / disable Wi-Fi for 30 s, then reconnect | Banner "CONNECTION LOST", status "STATUS NOT VERIFIED", then back to normal. | |
 | T13 | Team list | Second agent in same team: Ready, each Not Ready reason, take a call, wrap up, sign out | Row updates within a few seconds with the exact status and reason (panel says "Live: …"); BUSY on a call, WRAP-UP after; gone after sign-out. Agents of other teams not shown. Repeat signed in as an ordinary agent (not supervisor): if the panel says "Updates automatically every 30 seconds" instead, the fallback is in use. | |
 | T14 | Keyboard | Tab through all controls; Enter/Space activate | Visible yellow focus ring; logical order; focus stays on the button after a state change. | |
-| T15 | Screen reader | NVDA/JAWS: browse headings (H key), activate buttons, take a call | Headings "My status", "Change status", "My current call", "My team"; button names and "pressed" state read; status and call changes announced once; team refreshes are silent. | |
+| T15 | Screen reader | NVDA/JAWS: browse headings (H key), activate buttons, take a call | Headings in this order: "My status", "My current call", "Change status", "Recent calls", "My team"; button names and "pressed" state read; status and call changes announced once; team refreshes and the clock are silent. | |
 | T16 | Failure handling | Temporarily remove an idle code from the profile, sign in again | Remaining codes shown; READY always works. | |
 | T17 | Widget reload safety | Upload a new bundle version to the same URL, reload Desktop | New version loads (check `build-info.json`), nothing breaks. | |
 | T18 | Recent calls | Take an inbound call, let one ring out, make an outdial; switch pages in between | All three listed, newest first, as IN / MISSED / OUT; still listed after switching pages. | |
@@ -72,6 +93,10 @@ Record results in the table (Pass/Fail + notes). Never put real customer numbers
 | T23 | Quick transfer refused | Give one button a `queueId` and `label` that match no queue the agent may transfer to (for example a deleted queue), press it during a test call | Red message "… This queue is not on your transfer list in Webex. Ask your administrator. The call is still with you.", read out at once; the call stays connected with the agent; the buttons work again. The console lists the queues Webex offered (names and IDs). | |
 | T24 | Quick transfer by name | Replace one button's `queueId` with `queueName` (the queue's name in Webex), press it during a test call | Same as T22; the console says "found by name". | |
 | T25 | Quick transfer right after opening | Reload Desktop and open the widget page without changing status; take a test call and press a queue button | Either the transfer works as in T22, or the agent hears "The widget does not know your Webex session yet. Change your status once, then try again." In the second case, change status once and press again: the transfer works. Note which one happened. | |
+| T26 | ANSWER, browser calling | Agent set up to take calls in the browser (Desktop's own Answer button answers in the browser). Call the test entry point; press the widget's big ANSWER button | ANSWER only while it rings. "Answering…", then CONNECTED within a second or two; the customer can be heard. Desktop's own panel agrees. The keyboard is on the customer number, not on a transfer button. | |
+| T27 | ANSWER, desk or mobile phone | Agent set up to take calls on a desk or mobile phone. Call the test entry point; press ANSWER in the widget | After about 6 s: "The call is still ringing. If you take calls on a phone, answer it there." (read out at once). Answering on the phone connects the call and the note goes away. Note what happened, so we know whether this agent should use ANSWER. | |
+| T28 | Clock | Compare the big clock with a Swedish clock; if possible also on a PC set to another time zone | Same hours and minutes as Swedish time (24-hour), with the day and date; it turns over on the minute. "Since" and Recent calls times use the same clock. The screen reader reads the clock only when the agent goes to it. | |
+| T29 | Layout at the agent's screen | On the pilot PC, at the agent's usual zoom and text size: look at each panel when idle, while a call rings and while connected | Status and the current call on the left; Change status with Recent calls under it; My team to the right (or under them on a narrower screen). ANSWER and END CALL visible without scrolling, or note how far down they are. | |
 
 If T1 fails with "STATUS NOT VERIFIED" after ~6 s, check that the layout binds
 `$STORE.agent.channelsStatesMap` (desktop-layout/README.md) and that the tenant uses

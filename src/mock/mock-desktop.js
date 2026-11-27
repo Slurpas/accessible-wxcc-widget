@@ -59,6 +59,7 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
   let failNextDial = false;
   let failNextEnd = false;
   let failNextXfer = false;
+  let ignoreNextAnswer = false;
   let profileEp = MOCK_OUTDIAL_EP;
   let offline = false;
   let callSeq = 0;
@@ -249,6 +250,17 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
       return { data: { interactionId: id } };
     },
 
+    /** Mock ANSWER: connects the ringing call, like Desktop's Answer button for a browser call. */
+    async answerCall(interactionId) {
+      await wait();
+      if (offline) throw new Error('Mock: network unavailable');
+      if (ignoreNextAnswer) {
+        ignoreNextAnswer = false; // like a call to a desk phone: nothing happens in Desktop
+        return;
+      }
+      adapter.controls.answer(interactionId);
+    },
+
     async endCall(interactionId) {
       await wait();
       if (offline) throw new Error('Mock: network unavailable');
@@ -359,6 +371,10 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
       },
       failNextTransfer() {
         failNextXfer = true;
+      },
+      /** The next ANSWER press does nothing, as when the call rings on a desk phone. */
+      ignoreNextAnswer() {
+        ignoreNextAnswer = true;
       },
       failNextOutdial() {
         failNextDial = true;
