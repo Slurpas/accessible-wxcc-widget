@@ -420,7 +420,7 @@ describe('<accessible-wxcc-widget>', () => {
     btns[1].focus();
     btns[1].click(); // no second question
     expect(xfer).toHaveBeenCalledTimes(1);
-    expect(xfer).toHaveBeenCalledWith(expect.stringMatching(/^mock-call-/), 'q-linux');
+    expect(xfer).toHaveBeenCalledWith(expect.stringMatching(/^mock-call-/), { label: 'Linux', queueId: 'q-linux' });
     expect(btns[1].querySelector('.call-xfer-label').textContent).toBe('Transferring…');
     expect(btns.every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
     expect(q('.call-end-btn').disabled).toBe(true);
@@ -463,24 +463,28 @@ describe('<accessible-wxcc-widget>', () => {
     expect(q('.call-end-btn').disabled).toBe(false);
   });
 
-  it('quick transfer: a button with a number transfers to that number', async () => {
-    const toQueue = vi.spyOn(currentAdapter, 'transferToQueue');
-    const toNumber = vi.spyOn(currentAdapter, 'transferToNumber');
-    const mixed = [QUEUES[0], { label: 'MAC', dialNumber: '+46 70 174 06 99' }]; // fictional number
-    await mount({}, { agentId: currentAdapter.agentId, transferQueues: mixed });
+  it('quick transfer: a button can name its queue instead of giving its ID; phone numbers get no button', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const xfer = vi.spyOn(currentAdapter, 'transferToQueue');
+    const entries = [
+      { label: 'Linux', queueName: 'Linux support' },
+      { label: 'MAC', dialNumber: '+46 70 174 06 99' }, // fictional number
+    ];
+    await mount({}, { agentId: currentAdapter.agentId, transferQueues: entries });
     currentAdapter.controls.incomingCall();
     currentAdapter.controls.answer();
     await wait();
     const btns = qa('.call-xfer-btn');
-    expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(['Transfer to Windows', 'Transfer to MAC']);
-    expect(el.shadowRoot.innerHTML).not.toMatch(/1740699|174 06 99/); // the number is never in the page
-    btns[1].click();
-    expect(toNumber).toHaveBeenCalledWith(expect.stringMatching(/^mock-call-/), '+46701740699');
-    expect(toQueue).not.toHaveBeenCalled();
-    expect(btns.map((b) => b.classList.contains('is-pending'))).toEqual([false, true]);
+    expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(['Transfer to Linux']);
+    expect(warn).toHaveBeenCalledWith(expect.anything(), 'Quick transfer setup: transferQueues[1] (MAC): needs a "queueId" (or a "queueName").');
+    expect(JSON.stringify(warn.mock.calls) + el.shadowRoot.innerHTML).not.toMatch(/1740699|174 06 99/); // the number is never shown or logged
+    warn.mockRestore();
+    btns[0].click();
+    expect(xfer).toHaveBeenCalledWith(expect.stringMatching(/^mock-call-/), { label: 'Linux', queueName: 'Linux support' });
+    expect(btns[0].classList.contains('is-pending')).toBe(true);
     await wait(120);
     expect(q('.badge-state').textContent).toBe('WRAP-UP');
-    expect(q('.call-xfer-note').textContent).toBe('Call transferred to MAC.');
+    expect(q('.call-xfer-note').textContent).toBe('Call transferred to Linux.');
   });
 
   it('quick transfer: buttons only for valid layout entries, also given as JSON text', async () => {

@@ -12,10 +12,58 @@
  * diagnostic message instead of crashing.
  */
 import { log, setLogSink } from '../utils/logger.js';
+import { STRINGS } from '../i18n/strings.js';
+import { resolveQueue, vteamListFrom } from './transfer-queues.js';
 
 const WIDGET_NAME = 'accessible-wxcc-widget';
 const WIDGET_PROVIDER = 'accessible-wxcc-widget';
 const OUTDIAL_EP_FIELDS = ['outDialEp', 'outdialEp', 'outDialEntryPointId', 'outdialEntryPointId'];
+// Desktop events (Desktop.agentStateInfo) that can carry the agent's session ID.
+const SESSION_EVENTS = ['eAgentChannelStateChanged', 'eAgentReloginSuccess', 'eAgentChannelReloginSuccess'];
+const MAX_QUEUES_LOGGED = 25;
+
+/**
+ * The agent's Desktop session ID, which the list of transfer queues
+ * (vteamList) needs. The SDK only learns it from sign-in and status events
+ * (latestData.agentSessionId), so, like the team's quick-transfer widget (v12),
+ * the adapter also remembers the last one Desktop's channel events carried.
+ * It is kept per SDK instance for as long as the Desktop page is open, so it
+ * survives the widget being unmounted and mounted again. Memory only: never
+ * stored, logged or shown (v12 also keeps a copy in browser storage; this
+ * widget deliberately does not).
+ */
+const sessionIds = new WeakMap();
+
+function sessionIdIn(msg) {
+  const m = msg && typeof msg === 'object' ? msg : {};
+  const d = m.data && typeof m.data === 'object' ? m.data : {};
+  const dd = d.data && typeof d.data === 'object' ? d.data : {};
+  const id = [dd.agentSessionId, d.agentSessionId, m.agentSessionId].find((v) => typeof v === 'string' && v.trim());
+  return id ? id.trim() : '';
+}
+
+const codedError = (message, code) => Object.assign(new Error(message), { code });
+
+function newTrackingId() {
+  try {
+    if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  } catch {
+    /* fall back below */
+  }
+  return String(Date.now());
+}
+
+/** The queues Webex offered, for the admin when a button's queue is not among them. Names and queue IDs only. */
+function queuesForLog(list) {
+  const shown = list.slice(0, MAX_QUEUES_LOGGED).map((q) => {
+    const ids = ['analyzerId', 'id']
+      .filter((f) => q && q[f] !== undefined && q[f] !== null && q[f] !== '')
+      .map((f) => `${f}=${String(q[f]).slice(0, 64)}`);
+    return `"${String((q && q.name) || '?').slice(0, 60)}"${ids.length ? ` (${ids.join(', ')})` : ''}`;
+  });
+  const more = list.length > MAX_QUEUES_LOGGED ? `; and ${list.length - MAX_QUEUES_LOGGED} more` : '';
+  return shown.length ? `${shown.join('; ')}${more}` : 'none';
+}
 
 /** True when the page is Webex Contact Center Desktop (or a Desktop-hosted frame). */
 export function isInsideDesktop(win = globalThis) {
@@ -83,11 +131,7 @@ export async function connectDesktop(win = globalThis) {
 function transferAnswer(res) {
   const d = (res && res.data) || {};
   const type = String((res && res.type) || d.type || d.eventType || '');
-  if (/failed/i.test(type)) {
-    const err = new Error((res && res.reason) || d.reason || 'Webex did not accept the transfer.');
-    err.code = type;
-    throw err;
-  }
+  if (/failed/i.test(type)) throw codedError((res && res.reason) || d.reason || STRINGS.transferRefused, type);
   return res;
 }
 
@@ -110,6 +154,59 @@ export function createDesktopAdapter(Desktop) {
     };
     subscriptions.add(off);
     return off;
+  }
+
+  // Remember the session ID Desktop's events carry (see sessionIds).
+  for (const name of SESSION_EVENTS) {
+    try {
+      subscribe(Desktop.agentStateInfo, name, (msg) => {
+        const id = sessionIdIn(msg);
+        if (id) sessionIds.set(Desktop, id);
+      });
+    } catch {
+      /* no events: latestData is still used */
+    }
+  }
+
+  let vteamCache = null; // {sessionId, list}: the queues this agent may transfer to
+
+  function agentSession() {
+    const latest = Desktop.agentStateInfo.latestData || {};
+    const agentProfileId = String(latest.agentProfileID || latest.agentProfileId || '');
+    const agentSessionId = String(latest.agentSessionId || sessionIds.get(Desktop) || '');
+    if (!agentProfileId || !agentSessionId) throw codedError(STRINGS.transferNoSession, 'NO_AGENT_SESSION');
+    return { agentProfileId, agentSessionId };
+  }
+
+  /** Documented: Desktop.agentContact.vteamList({data:{agentProfileId, agentSessionId, channelType, type, trackingId}}). */
+  async function loadTransferQueues(session) {
+    let res;
+    try {
+      res = await Desktop.agentContact.vteamList({
+        data: { ...session, channelType: 'telephony', type: 'inboundqueue', trackingId: newTrackingId() },
+      });
+    } catch (err) {
+      log.warn('Loading the transfer queues (vteamList) failed', err);
+      throw err;
+    }
+    const list = vteamListFrom(res);
+    if (!list) throw codedError(STRINGS.transferNoQueueList, 'NO_QUEUE_LIST');
+    vteamCache = { sessionId: session.agentSessionId, list };
+    return list;
+  }
+
+  /** A button's queue in Webex's list; the list is loaded again once if the queue is not in the copy at hand. */
+  async function findQueue(entry) {
+    const session = agentSession();
+    if (vteamCache && vteamCache.sessionId === session.agentSessionId) {
+      const queue = resolveQueue(vteamCache.list, entry);
+      if (queue) return queue;
+    }
+    const list = await loadTransferQueues(session);
+    const queue = resolveQueue(list, entry);
+    if (queue) return queue;
+    log.warn(`Quick transfer "${entry.label}": the queue is not among the queues Webex lets this agent transfer to: ${queuesForLog(list)}`);
+    throw codedError(STRINGS.transferQueueNotListed, 'QUEUE_NOT_LISTED');
   }
 
   return {
@@ -169,20 +266,23 @@ export function createDesktopAdapter(Desktop) {
     },
 
     /**
-     * Blind transfer of a call to a queue: SDK 3.0.1
+     * Blind transfer of a call to a queue, the way the team's quick-transfer
+     * widget (dynamic v12) does it: find the button's queue (by queueId, else
+     * by name) in the queues Webex lets this agent transfer to
+     * (Desktop.agentContact.vteamList), then send Webex's own ID for that
+     * queue with SDK 3.0.1
      * Desktop.agentContact.vteamTransferV2({interactionId, data:{to, destinationType:'queue'}}).
+     *
+     * @param {string} interactionId
+     * @param {{label: string, queueId?: string, queueName?: string}} entry one button from transferQueues
      */
-    async transferToQueue(interactionId, queueId) {
-      return transferAnswer(await Desktop.agentContact.vteamTransferV2({ interactionId, data: { to: queueId, destinationType: 'queue' } }));
-    },
-
-    /**
-     * Blind transfer of a call to a phone number, as the team's existing
-     * quick-transfer widget does it: SDK 3.0.1
-     * Desktop.agentContact.blindTransferV2({interactionId, data:{to, destinationType:'dialNumber'}}).
-     */
-    async transferToNumber(interactionId, dialNumber) {
-      return transferAnswer(await Desktop.agentContact.blindTransferV2({ interactionId, data: { to: dialNumber, destinationType: 'dialNumber' } }));
+    async transferToQueue(interactionId, entry) {
+      const queue = await findQueue(entry);
+      if (queue.matchedBy === 'name' && entry.queueId) {
+        log.warn(`Quick transfer "${entry.label}": queueId is not in Webex's list; using the queue named "${queue.name}". Check the layout.`);
+      }
+      log.info(`Quick transfer "${entry.label}": queue "${queue.name}" found by ${queue.matchedBy}; sending its ${queue.idField}.`);
+      return transferAnswer(await Desktop.agentContact.vteamTransferV2({ interactionId, data: { to: queue.to, destinationType: 'queue' } }));
     },
 
     /**

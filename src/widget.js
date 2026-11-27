@@ -48,8 +48,6 @@ const LAYOUT_PROPS = ['agentId', 'teamId', 'channelsStatesMap', 'taskMap', 'tran
 const DIAL_TIMEOUT_MS = 30000;
 // A transfer Webex has not answered by then is reported as "not confirmed".
 const TRANSFER_TIMEOUT_MS = 30000;
-/** The adapter method a quick transfer button needs. */
-const transferMethod = (q) => (q.dialNumber ? 'transferToNumber' : 'transferToQueue');
 
 /** Only non-sensitive display preferences are stored (theme, text size). */
 function readPrefs() {
@@ -135,7 +133,7 @@ export class AccessibleWxccWidget extends HTMLElement {
     this._renderHistory();
   }
 
-  /** Quick transfer buttons: a list of {label, queueId} or {label, dialNumber} (or that list as JSON text) from the layout. */
+  /** Quick transfer buttons: a list of {label, queueId, queueName?} (or that list as JSON text) from the layout. */
   get transferQueues() { return this._props.transferQueues; }
   set transferQueues(v) {
     this._props.transferQueues = v;
@@ -463,7 +461,7 @@ export class AccessibleWxccWidget extends HTMLElement {
     this._ui.call.update(snap, {
       canEnd: this._canEndCalls(),
       pending: !!this._endingId,
-      queues: this._queues.filter((q) => this._adapter && typeof this._adapter[transferMethod(q)] === 'function'),
+      queues: this._adapter && typeof this._adapter.transferToQueue === 'function' ? this._queues : [],
       transfer: this._transfer,
     });
   }
@@ -472,7 +470,7 @@ export class AccessibleWxccWidget extends HTMLElement {
     return !!this._transfer && this._transfer.phase === 'pending';
   }
 
-  /** One press on a quick transfer button: blind transfer of this call to that queue or number. */
+  /** One press on a quick transfer button: blind transfer of this call to that queue. */
   async _transferCall(call, q) {
     const adapter = this._adapter;
     if (!adapter || !call || !call.interactionId || this._endingId || this._transferPending()) return;
@@ -484,11 +482,10 @@ export class AccessibleWxccWidget extends HTMLElement {
     clearTimeout(this._transferTimer);
     this._transferTimer = setTimeout(() => this._settleTransfer(t, 'unconfirmed'), TRANSFER_TIMEOUT_MS);
     try {
-      if (q.dialNumber) await adapter.transferToNumber(call.interactionId, q.dialNumber);
-      else await adapter.transferToQueue(call.interactionId, q.queueId);
+      await adapter.transferToQueue(call.interactionId, q);
       if (session === this._session) this._settleTransfer(t, 'done');
     } catch (err) {
-      log.warn(q.dialNumber ? 'Transfer to number failed' : 'Transfer to queue failed', err);
+      log.warn('Transfer to queue failed', err);
       if (session === this._session) this._settleTransfer(t, 'failed', errorReason(err));
     }
   }

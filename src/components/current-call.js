@@ -2,7 +2,7 @@
  * "MY CURRENT CALL" panel: large customer number, direction, queue, status,
  * quick transfer buttons and an END CALL button.
  *
- * - Transfer buttons (one per queue or number in the Desktop layout) transfer
+ * - Transfer buttons (one per queue in the Desktop layout) transfer
  *   the call at once, without a second question: that is what they are for.
  * - Ending always needs a second, explicit "Yes, end call" press; Escape or
  *   Cancel backs out.
@@ -54,7 +54,7 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
   // note is the visible copy and takes focus if the pressed button goes away.
   const xferNote = h('p', { class: 'call-xfer-note', tabindex: '-1', hidden: true });
   let queueKey = '';
-  /** @type {{btn: HTMLButtonElement, labelEl: HTMLElement, queue: {label: string, queueId?: string, dialNumber?: string}}[]} */
+  /** @type {{btn: HTMLButtonElement, labelEl: HTMLElement, queue: {label: string, queueId?: string, queueName?: string}}[]} */
   let queueButtons = [];
 
   const endBtn = h('button', { type: 'button', class: 'call-end-btn', text: STRINGS.endCall });
@@ -151,7 +151,7 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
   /**
    * @param {object} snap ContactService snapshot
    * @param {{canEnd?: boolean, pending?: boolean,
-   *          queues?: {label: string, queueId?: string, dialNumber?: string}[],
+   *          queues?: {label: string, queueId?: string, queueName?: string}[],
    *          transfer?: {interactionId: string, label: string, target: string, phase: string, reason?: string} | null}} [opts]
    *   canEnd: the profile allows ending calls; pending: END CALL sent;
    *   queues: quick transfer buttons; transfer: the last transfer request

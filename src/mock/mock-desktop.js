@@ -97,7 +97,7 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
   const wait = (ms = latencyMs) => new Promise((r) => setTimeout(r, ms));
 
   /** Mock quick transfer: never reaches Webex; the call leaves the agent (wrap-up) like a real blind transfer. */
-  async function mockTransfer(interactionId, kind) {
+  async function mockTransfer(interactionId) {
     await wait();
     if (offline) throw new Error('Mock: network unavailable');
     if (failNextXfer) {
@@ -107,7 +107,7 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
         id: 'Service.reqs.generic.failure',
         details: {
           trackingId: `mock_${interactionId}`,
-          msg: { errorType: 'Bad Request', errorMessage: `Mock: the ${kind} did not accept the call.`, reasonCode: 1000 },
+          msg: { errorType: 'Bad Request', errorMessage: 'Mock: the queue did not accept the call.', reasonCode: 1000 },
         },
       });
     }
@@ -260,8 +260,8 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
       return { data: { interactionId } };
     },
 
-    transferToQueue: (interactionId) => mockTransfer(interactionId, 'queue'),
-    transferToNumber: (interactionId) => mockTransfer(interactionId, 'number'),
+    // The real adapter first looks the button's queue up in Webex's transfer list; the mock accepts any button.
+    transferToQueue: (interactionId) => mockTransfer(interactionId),
 
     async fetchPostInteractionTasks() {
       await wait();

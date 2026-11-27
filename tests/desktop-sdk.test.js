@@ -4,7 +4,9 @@
  * init() no longer hands the service to the other modules and calls such as
  * stateChangeV2 resolve to undefined ("SERVICE is not defined...").
  */
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { STRINGS } from '../src/i18n/strings.js';
+import { errorReason } from '../src/utils/logger.js';
 
 const sdk = vi.hoisted(() => {
   const state = { service: null, initCalls: 0, cleanupCalls: 0 };
@@ -31,8 +33,8 @@ const sdk = vi.hoisted(() => {
     agentContact: {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
+      vteamList: vi.fn(async () => undefined),
       vteamTransferV2: vi.fn(async () => ({ data: {} })),
-      blindTransferV2: vi.fn(async () => ({ data: {} })),
     },
     dialer: { startOutdial: vi.fn(async () => ({ data: {} })), addEventListener: vi.fn(), removeEventListener: vi.fn() },
     logger: { createLogger: () => null },
@@ -82,27 +84,133 @@ describe('connectDesktop inside Desktop', () => {
     expect(sdk.Desktop.dialer.removeEventListener).toHaveBeenCalledWith('eOutdialFailed', onFail);
   });
 
-  it('transfers to a queue with vteamTransferV2 and treats a "...Failed" answer as a failure', async () => {
-    const adapter = await connectDesktop();
-    await adapter.transferToQueue('int-1', 'queue-uuid');
-    expect(sdk.Desktop.agentContact.vteamTransferV2).toHaveBeenCalledWith({ interactionId: 'int-1', data: { to: 'queue-uuid', destinationType: 'queue' } });
-    sdk.Desktop.agentContact.vteamTransferV2.mockResolvedValueOnce({ type: 'AgentVteamTransferFailed', reason: 'Queue not found' });
-    await expect(adapter.transferToQueue('int-1', 'queue-uuid')).rejects.toThrow('Queue not found');
-    sdk.Desktop.agentContact.vteamTransferV2.mockResolvedValueOnce({ data: { eventType: 'AgentVteamTransferFailedEvent' } });
-    await expect(adapter.transferToQueue('int-1', 'queue-uuid')).rejects.toThrow('Webex did not accept the transfer.');
-    sdk.Desktop.agentContact.vteamTransferV2.mockRejectedValueOnce(new Error('network'));
-    await expect(adapter.transferToQueue('int-1', 'queue-uuid')).rejects.toThrow('network');
-  });
+  describe('quick transfer to a queue, the way the team\'s v12 widget does it', () => {
+    // All IDs here are made up.
+    const PROFILE = 'aaaabbbb-cccc-4ddd-8eee-ffff000000a1';
+    const SESSION = 'aaaabbbb-cccc-4ddd-8eee-ffff000000b1';
+    const EVENT_SESSION = 'aaaabbbb-cccc-4ddd-8eee-ffff000000b2';
+    const Q_WIN = 'aaaabbbb-cccc-4ddd-8eee-ffff00000001';
+    const Q_LINUX = 'aaaabbbb-cccc-4ddd-8eee-ffff00000002';
+    const WINDOWS = { label: 'Windows', queueId: Q_WIN };
+    const LINUX = { label: 'Linux', queueId: Q_LINUX };
+    const list = (...queues) => ({ data: { data: { vteamList: queues } } });
+    const { vteamList, vteamTransferV2 } = sdk.Desktop.agentContact;
+    let warn;
+    let info;
 
-  it('transfers to a number with blindTransferV2, like the team\'s quick-transfer widget', async () => {
-    const adapter = await connectDesktop();
-    await adapter.transferToNumber('int-1', '+46701740699');
-    expect(sdk.Desktop.agentContact.blindTransferV2).toHaveBeenCalledWith({
-      interactionId: 'int-1',
-      data: { to: '+46701740699', destinationType: 'dialNumber' },
+    beforeEach(() => {
+      vteamList.mockReset();
+      vteamTransferV2.mockReset();
+      vteamTransferV2.mockResolvedValue({ data: {} });
+      sdk.Desktop.agentStateInfo.latestData = { agentProfileID: PROFILE, agentSessionId: SESSION };
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      info = vi.spyOn(console, 'info').mockImplementation(() => {});
     });
-    sdk.Desktop.agentContact.blindTransferV2.mockResolvedValueOnce({ data: { type: 'AgentBlindTransferFailedEvent', reason: 'Number not reachable' } });
-    await expect(adapter.transferToNumber('int-1', '+46701740699')).rejects.toThrow('Number not reachable');
+
+    afterEach(() => {
+      sdk.Desktop.agentStateInfo.latestData = {};
+      warn.mockRestore();
+      info.mockRestore();
+    });
+
+    const logged = () => [...warn.mock.calls, ...info.mock.calls].flat().join('\n');
+
+    it('looks the queue up with vteamList, then transfers to the ID Webex gave', async () => {
+      vteamList.mockResolvedValue(list({ name: 'Windows', id: Q_WIN, dbId: 'db-1' }, { name: 'Linux', analyzerId: 'AXlinuxVTeam01', id: Q_LINUX }));
+      const adapter = await connectDesktop();
+      await adapter.transferToQueue('int-1', WINDOWS);
+      expect(vteamList).toHaveBeenCalledWith({
+        data: { agentProfileId: PROFILE, agentSessionId: SESSION, channelType: 'telephony', type: 'inboundqueue', trackingId: expect.any(String) },
+      });
+      expect(vteamTransferV2).toHaveBeenLastCalledWith({ interactionId: 'int-1', data: { to: Q_WIN, destinationType: 'queue' } });
+
+      // Webex's vTeam ID (analyzerId) wins when the queue has one; the list is reused.
+      await adapter.transferToQueue('int-2', LINUX);
+      expect(vteamTransferV2).toHaveBeenLastCalledWith({ interactionId: 'int-2', data: { to: 'AXlinuxVTeam01', destinationType: 'queue' } });
+      expect(vteamList).toHaveBeenCalledTimes(1);
+      expect(logged()).not.toContain(SESSION);
+    });
+
+    it('finds the queue by name when its queueId is not in the list, and says so in the log', async () => {
+      vteamList.mockResolvedValue(list({ name: 'WINDOWS', id: 'webex-own-id' }));
+      const adapter = await connectDesktop();
+      await adapter.transferToQueue('int-1', WINDOWS);
+      expect(vteamTransferV2).toHaveBeenCalledWith({ interactionId: 'int-1', data: { to: 'webex-own-id', destinationType: 'queue' } });
+      expect(logged()).toMatch(/Quick transfer "Windows": queueId is not in Webex's list; using the queue named "WINDOWS"/);
+    });
+
+    it('loads the list again once for a queue it does not have, then tells the agent and lists the queues for the admin', async () => {
+      vteamList.mockResolvedValueOnce(list({ name: 'Windows', id: Q_WIN })).mockResolvedValueOnce(list({ name: 'Windows', id: Q_WIN }, { name: 'Linux', id: Q_LINUX }));
+      const adapter = await connectDesktop();
+      await adapter.transferToQueue('int-1', WINDOWS);
+      await adapter.transferToQueue('int-2', LINUX); // added in Webex since the list was loaded
+      expect(vteamList).toHaveBeenCalledTimes(2);
+      expect(vteamTransferV2).toHaveBeenLastCalledWith({ interactionId: 'int-2', data: { to: Q_LINUX, destinationType: 'queue' } });
+
+      vteamList.mockResolvedValue(list({ name: 'Windows', id: Q_WIN }));
+      await expect(adapter.transferToQueue('int-3', { label: 'MAC', queueId: 'q-not-listed' })).rejects.toMatchObject({
+        message: STRINGS.transferQueueNotListed,
+        code: 'QUEUE_NOT_LISTED',
+      });
+      expect(vteamTransferV2).toHaveBeenCalledTimes(2); // nothing sent for MAC
+      expect(logged()).toContain(`Quick transfer "MAC": the queue is not among the queues Webex lets this agent transfer to: "Windows" (id=${Q_WIN})`);
+      expect(logged()).not.toContain(SESSION);
+    });
+
+    it('uses the session ID from a Desktop channel event when latestData has none, and keeps it in memory only', async () => {
+      sdk.Desktop.agentStateInfo.latestData = { agentProfileID: PROFILE };
+      vteamList.mockResolvedValue(list({ name: 'Windows', id: Q_WIN }));
+      const adapter = await connectDesktop();
+      await expect(adapter.transferToQueue('int-1', WINDOWS)).rejects.toMatchObject({ message: STRINGS.transferNoSession, code: 'NO_AGENT_SESSION' });
+      expect(vteamList).not.toHaveBeenCalled();
+      expect(vteamTransferV2).not.toHaveBeenCalled();
+
+      // Desktop reports a channel state change; the event carries the session ID.
+      const calls = sdk.Desktop.agentStateInfo.addEventListener.mock.calls.filter(([name]) => name === 'eAgentChannelStateChanged');
+      const [, onChannelEvent] = calls[calls.length - 1];
+      onChannelEvent({ data: { agentId: 'a-1', agentSessionId: EVENT_SESSION, channelType: 'telephony', type: 'AgentChannelStateChanged' } });
+
+      await adapter.transferToQueue('int-1', WINDOWS);
+      expect(vteamList).toHaveBeenCalledWith({ data: expect.objectContaining({ agentProfileId: PROFILE, agentSessionId: EVENT_SESSION }) });
+      expect(vteamTransferV2).toHaveBeenCalledWith({ interactionId: 'int-1', data: { to: Q_WIN, destinationType: 'queue' } });
+
+      // Still known after the widget is unmounted and mounted again (agent switched page).
+      adapter.cleanup();
+      const again = await connectDesktop();
+      await again.transferToQueue('int-2', WINDOWS);
+      expect(vteamList).toHaveBeenLastCalledWith({ data: expect.objectContaining({ agentSessionId: EVENT_SESSION }) });
+
+      expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(EVENT_SESSION);
+      expect(logged()).not.toContain(EVENT_SESSION);
+    });
+
+    it("reports Webex's reason when the queue list cannot be loaded, or comes back empty-handed", async () => {
+      const refused = Object.assign(new Error(), { id: 'Service.reqs.generic.failure', details: { trackingId: 't-1', msg: { errorMessage: 'Session is not valid' } } });
+      vteamList.mockRejectedValueOnce(refused).mockResolvedValueOnce(undefined);
+      const adapter = await connectDesktop();
+      const err = await adapter.transferToQueue('int-1', WINDOWS).catch((e) => e);
+      expect(err).toBe(refused);
+      expect(errorReason(err)).toBe('Session is not valid');
+      expect(logged()).toMatch(/Loading the transfer queues \(vteamList\) failed\s+Error: Session is not valid/);
+      await expect(adapter.transferToQueue('int-1', WINDOWS)).rejects.toThrow(STRINGS.transferNoQueueList);
+      expect(vteamTransferV2).not.toHaveBeenCalled();
+    });
+
+    it('treats a "...Failed" answer or a rejected transfer as a failure', async () => {
+      vteamList.mockResolvedValue(list({ name: 'Windows', id: Q_WIN }));
+      const adapter = await connectDesktop();
+      vteamTransferV2.mockResolvedValueOnce({ type: 'AgentVteamTransferFailed', reason: 'Queue not found' });
+      await expect(adapter.transferToQueue('int-1', WINDOWS)).rejects.toThrow('Queue not found');
+      vteamTransferV2.mockResolvedValueOnce({ data: { eventType: 'AgentVteamTransferFailedEvent' } });
+      await expect(adapter.transferToQueue('int-1', WINDOWS)).rejects.toThrow(STRINGS.transferRefused);
+      vteamTransferV2.mockRejectedValueOnce(new Error('network'));
+      await expect(adapter.transferToQueue('int-1', WINDOWS)).rejects.toThrow('network');
+    });
+
+    it('has no phone-number transfer any more', async () => {
+      const adapter = await connectDesktop();
+      expect(adapter.transferToNumber).toBeUndefined();
+    });
   });
 
   it("reads only the outdial fields from Desktop's agent profile", async () => {

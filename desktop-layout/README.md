@@ -79,16 +79,17 @@ the agent is on other Desktop pages. It shows nothing and changes nothing.
 ## Quick transfer
 
 Big buttons in "My current call", for example Windows, Linux and MAC. One
-press makes a blind transfer of the current call. There is no second
-question. Each button goes to one of these:
+press makes a blind transfer of the current call straight into a queue. There
+is no second question.
 
-- **A phone number** (`dialNumber`). This is how the team's quick-transfer
-  widget does it (`Desktop.agentContact.blindTransferV2` with
-  `destinationType: "dialNumber"`). Use the number that reaches the queue,
-  usually the dial number of an entry point whose flow puts the call in that
-  queue.
-- **A queue** (`queueId`). Webex moves the call straight into the queue
-  (`Desktop.agentContact.vteamTransferV2` with `destinationType: "queue"`).
+It works the way the team's quick-transfer widget (dynamic v12) does it:
+
+1. The widget asks Webex which queues this agent may transfer to
+   (`Desktop.agentContact.vteamList`).
+2. It finds the button's queue in that list: by `queueId`, otherwise by name
+   (`queueName`, or else the button's `label`), ignoring upper and lower case.
+3. It transfers the call to that queue with the ID Webex gave in the list
+   (`Desktop.agentContact.vteamTransferV2` with `destinationType: "queue"`).
 
 The agent hears "Transferring the call to Linux…" and then "Call transferred
 to Linux.", and Desktop moves the agent to wrap-up. If Webex refuses, the
@@ -100,50 +101,62 @@ hold or in wrap-up). END CALL stays below them.
 **Where to set the buttons:** in the Desktop layout, in the visible widget's
 `properties` (the `accessible-widget` block in
 [example-layout.json](example-layout.json), which has queue ID
-placeholders). Give each button a `label` and either a `dialNumber` or a
-`queueId`, for example:
+placeholders). Give each button a `label` and a `queueId`, for example:
 
 ```json
 "transferQueues": [
-  { "label": "Windows", "dialNumber": "PASTE THE WINDOWS NUMBER HERE" },
-  { "label": "Linux", "dialNumber": "PASTE THE LINUX NUMBER HERE" },
-  { "label": "MAC", "queueId": "PASTE THE MAC QUEUE ID HERE" }
+  { "label": "Windows", "queueId": "PASTE THE WINDOWS QUEUE ID HERE" },
+  { "label": "Linux", "queueId": "PASTE THE LINUX QUEUE ID HERE" },
+  { "label": "MAC", "queueId": "PASTE THE MAC QUEUE ID HERE", "queueName": "MAC" }
 ]
 ```
 
 - `label` is the text on the button (and what the agent hears: "Transfer to
   Windows").
-- `dialNumber` is a phone number in the form that works in Desktop's own
-  dial pad, for example with a leading + and the country code. Spaces and
-  dashes are allowed.
 - `queueId` is the queue's own ID in Control Hub (Contact Center > Queues),
   not the ID of an entry point or channel with the same name.
-- One or the other per button, not both. Order in the list = order on
-  screen. Up to 6 buttons.
+- `queueName` (optional) is the queue's name as Webex shows it (upper and
+  lower case do not matter). It is used when the `queueId` is not in Webex's
+  list, or instead of a `queueId`. Without it, the `label` is tried as the
+  name.
+- Each button needs a `queueId` or a `queueName`. Order in the list = order
+  on screen. Up to 6 buttons.
 - A button appears only when it is filled in: the placeholder text gives no
   button, so a half-finished setup shows nothing broken. The browser console
-  says which entry is incomplete (by its label, never the number).
+  says which entry is incomplete (by its label).
 - If Control Hub refuses a list in `properties`, give the same list as text:
-  `"transferQueues": "[{\"label\":\"Windows\",\"dialNumber\":\"...\"}]"`.
-- Numbers and queue IDs live only in your layout, never in the published
-  widget code. Changing them needs no new widget version: save the layout,
-  and agents get the new buttons after reloading Desktop.
+  `"transferQueues": "[{\"label\":\"Windows\",\"queueId\":\"...\"}]"`.
+- Queue IDs live only in your layout, never in the published widget code.
+  Changing them needs no new widget version: save the layout, and agents get
+  the new buttons after reloading Desktop.
 - Put `transferQueues` only on the visible widget. The headless recorder does
   not need it.
 
-**If a transfer fails:** the agent hears Webex's own reason: "The call could
-not be transferred to MAC. *reason*. The call is still with you." The browser
-console has the line "Transfer to queue failed" (or "Transfer to number
-failed") with the same reason and Webex's `trackingId`, which Cisco support
-can look up. Check, in this order:
+**The agent's session:** Webex needs the agent's Desktop session ID for the
+list of transfer queues. Desktop tells the widget when the agent signs in,
+changes status or Desktop reconnects. The widget keeps it in memory only and
+never stores, logs or shows it. If the widget was opened after that and the
+status has not changed since, the agent hears "The widget does not know your
+Webex session yet. Change your status once, then try again."
 
-1. Can the agent transfer a call there with Desktop's own Transfer button? If
-   Desktop refuses too, fix that first in Control Hub (the agent's desktop
-   profile, dial plan or the queue's settings). The widget cannot do more
-   than Desktop allows.
-2. For `dialNumber`: does the number reach the right entry point?
-3. For `queueId`: is it the ID of a telephony queue itself, not of an entry
-   point or channel?
+**If a transfer fails:** the agent hears the reason: "The call could not be
+transferred to MAC. *reason*. The call is still with you." The browser
+console has the line "Transfer to queue failed" with the same reason and
+Webex's `trackingId`, which Cisco support can look up. Check, in this order:
+
+1. Can the agent transfer a call to that queue with Desktop's own Transfer
+   button? If Desktop refuses too, fix that first in Control Hub (the agent's
+   desktop profile or the queue's settings). The widget cannot do more than
+   Desktop allows.
+2. "This queue is not on your transfer list in Webex": the console line
+   `Quick transfer "MAC": the queue is not among the queues Webex lets this
+   agent transfer to: …` lists the queues Webex offered, with their names and
+   IDs. Copy that queue's `id` into the button's `queueId`, or its name into
+   `queueName`. Which queues an agent may transfer to is set in the agent's
+   desktop profile in Control Hub.
+3. Each transfer also logs `Quick transfer "MAC": queue "…" found by id;
+   sending its analyzerId` (or `id`). If Webex still refuses that queue, give
+   Cisco support the `trackingId` from the failure line.
 
 ## End call
 

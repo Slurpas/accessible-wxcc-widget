@@ -58,7 +58,7 @@
       document.getElementById('w').transferQueues = [
         { label: 'Windows', queueId: 'demo-queue-windows' },
         { label: 'Linux', queueId: 'demo-queue-linux' },
-        { label: 'MAC', dialNumber: '+46 70 174 06 99' }, // a number (fictional), like the team's quick-transfer widget
+        { label: 'MAC', queueId: 'demo-queue-mac' },
       ];
       await import('../src/index.js');
       const frame = document.getElementById('frame');

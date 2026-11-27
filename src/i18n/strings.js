@@ -99,6 +99,11 @@ export const STRINGS = {
   transferFailed: (label, reason) =>
     sentences(`The call could not be transferred to ${label}.`, sentence(reason), 'The call is still with you.'),
   transferNotConfirmed: (label) => `Webex has not confirmed the transfer to ${label}. Check the call in Desktop.`,
+  // Reasons a transfer could not start (each is read out inside transferFailed)
+  transferNoSession: 'The widget does not know your Webex session yet. Change your status once, then try again.',
+  transferNoQueueList: 'Webex did not send the list of queues you can transfer to.',
+  transferQueueNotListed: 'This queue is not on your transfer list in Webex. Ask your administrator.',
+  transferRefused: 'Webex did not accept the transfer.',
 
   // Team panel
   teamDisabled: 'The team list is turned off in this layout.',
