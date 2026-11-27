@@ -58,6 +58,7 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
   let failNext = false;
   let failNextDial = false;
   let failNextEnd = false;
+  let failNextXfer = false;
   let profileEp = MOCK_OUTDIAL_EP;
   let offline = false;
   let callSeq = 0;
@@ -239,6 +240,19 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
       return { data: { interactionId } };
     },
 
+    /** Mock quick transfer: never reaches Webex; the call leaves the agent (wrap-up) like a real blind transfer. */
+    async transferToQueue(interactionId, queueId) {
+      await wait();
+      if (offline) throw new Error('Mock: network unavailable');
+      if (failNextXfer) {
+        failNextXfer = false;
+        throw new Error('Mock: the queue did not accept the call.');
+      }
+      if (!tasks.has(interactionId)) throw new Error('Mock: no such call');
+      adapter.controls.endCall(interactionId);
+      return { data: { interactionId, queueId } };
+    },
+
     async fetchPostInteractionTasks() {
       await wait();
       throw new Error('Mock: no post-interaction data');
@@ -332,6 +346,9 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
       },
       failNextEndCall() {
         failNextEnd = true;
+      },
+      failNextTransfer() {
+        failNextXfer = true;
       },
       failNextOutdial() {
         failNextDial = true;

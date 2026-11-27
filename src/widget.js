@@ -29,6 +29,7 @@ import { createCurrentCall, spokenNumber } from './components/current-call.js';
 import { createTeamList } from './components/team-list.js';
 import { createHistoryList } from './components/history-list.js';
 import { sessionHistory, attachRecorder } from './services/call-history.js';
+import { parseTransferQueues } from './services/transfer-queues.js';
 import { h, setText } from './components/dom.js';
 import { Disposer } from './utils/cleanup.js';
 import { DISPLAY } from './utils/status-mapper.js';
@@ -43,8 +44,10 @@ const MOCK_ALLOWED = typeof __AWX_MOCK_ALLOWED__ !== 'undefined' && __AWX_MOCK_A
 const PREFS_KEY = 'accessible-wxcc-widget.prefs';
 const TEXT_SIZES = ['100', '125', '150'];
 const OUTDIAL_PROPS = ['isOutboundEnabledForAgent', 'isOutboundEnabledForTenant', 'outDialEp'];
-const LAYOUT_PROPS = ['agentId', 'teamId', 'channelsStatesMap', 'taskMap', ...OUTDIAL_PROPS];
+const LAYOUT_PROPS = ['agentId', 'teamId', 'channelsStatesMap', 'taskMap', 'transferQueues', ...OUTDIAL_PROPS];
 const DIAL_TIMEOUT_MS = 30000;
+// A transfer Webex has not answered by then is reported as "not confirmed".
+const TRANSFER_TIMEOUT_MS = 30000;
 
 /** Only non-sensitive display preferences are stored (theme, text size). */
 function readPrefs() {
@@ -75,7 +78,11 @@ export class AccessibleWxccWidget extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
-    this._props = { agentId: '', teamId: '', channelsStatesMap: null, taskMap: null, isOutboundEnabledForAgent: undefined, isOutboundEnabledForTenant: undefined, outDialEp: undefined };
+    this._props = { agentId: '', teamId: '', channelsStatesMap: null, taskMap: null, transferQueues: undefined, isOutboundEnabledForAgent: undefined, isOutboundEnabledForTenant: undefined, outDialEp: undefined };
+    this._queues = []; // quick transfer buttons, from the layout property transferQueues
+    this._queueProblems = '';
+    this._transfer = null; // last transfer request: {id, interactionId, label, queueId, phase, reason}
+    this._transferSeq = 0;
     this._built = false;
     this._session = 0;
     this._services = {};
@@ -124,6 +131,19 @@ export class AccessibleWxccWidget extends HTMLElement {
   _setOutdialProp(name, v) {
     this._props[name] = v;
     this._renderHistory();
+  }
+
+  /** Quick transfer buttons: a list of {label, queueId} (or that list as JSON text) from the layout. */
+  get transferQueues() { return this._props.transferQueues; }
+  set transferQueues(v) {
+    this._props.transferQueues = v;
+    const { list, problems } = parseTransferQueues(v);
+    const key = problems.join(' ');
+    // Told once per change, for the administrator; entries with problems get no button.
+    if (key && key !== this._queueProblems) log.warn(`Quick transfer setup: ${key}`);
+    this._queueProblems = key;
+    this._queues = list;
+    this._renderCall();
   }
 
   // ---- Lifecycle ----
@@ -177,7 +197,11 @@ export class AccessibleWxccWidget extends HTMLElement {
 
     ui.status = createCurrentStatus();
     ui.buttons = createStatusButtons({ onSelect: (def) => this._onSelectState(def) });
-    ui.call = createCurrentCall({ onEnd: (c) => this._endCall(c), onCancel: () => this._announce(STRINGS.endCallCancelled) });
+    ui.call = createCurrentCall({
+      onEnd: (c) => this._endCall(c),
+      onCancel: () => this._announce(STRINGS.endCallCancelled),
+      onTransfer: (c, q) => this._transferCall(c, q),
+    });
     ui.history = createHistoryList({ onDial: (e) => this._dial(e), onCancel: () => this._announce(STRINGS.dialCancelled) });
     ui.team = createTeamList({ onRefresh: () => this._services.team && this._services.team.manualRefresh() });
 
@@ -265,8 +289,10 @@ export class AccessibleWxccWidget extends HTMLElement {
     clearTimeout(this._politeTimer);
     clearTimeout(this._assertiveTimer);
     clearTimeout(this._dialTimer);
+    clearTimeout(this._transferTimer);
     this._dialPending = false;
     this._endingId = '';
+    this._transfer = null;
     if (this._adapter) {
       try {
         this._adapter.cleanup();
@@ -423,18 +449,67 @@ export class AccessibleWxccWidget extends HTMLElement {
 
   _renderCall() {
     const contacts = this._services.contacts;
-    if (!contacts) return;
+    if (!contacts || !this._ui) return;
     const snap = contacts.snapshot();
     if (this._endingId && !(snap.primary && snap.primary.interactionId === this._endingId && snap.primary.callState === 'CONNECTED')) {
       this._endingId = ''; // Desktop moved the call on (wrap-up or gone)
     }
-    this._ui.call.update(snap, { canEnd: this._canEndCalls(), pending: !!this._endingId });
+    const t = this._transfer;
+    if (t && t.phase !== 'pending' && !(snap.primary && snap.primary.interactionId === t.interactionId)) {
+      this._transfer = null; // that call is gone, and its transfer result with it
+    }
+    this._ui.call.update(snap, {
+      canEnd: this._canEndCalls(),
+      pending: !!this._endingId,
+      queues: this._adapter && typeof this._adapter.transferToQueue === 'function' ? this._queues : [],
+      transfer: this._transfer,
+    });
+  }
+
+  _transferPending() {
+    return !!this._transfer && this._transfer.phase === 'pending';
+  }
+
+  /** One press on a quick transfer button: blind transfer of this call to that queue. */
+  async _transferCall(call, q) {
+    const adapter = this._adapter;
+    if (!adapter || !call || !call.interactionId || this._endingId || this._transferPending()) return;
+    const session = this._session;
+    const t = { id: ++this._transferSeq, interactionId: call.interactionId, label: q.label, queueId: q.queueId, phase: 'pending' };
+    this._transfer = t;
+    this._renderCall();
+    this._announce(STRINGS.transferring(q.label));
+    clearTimeout(this._transferTimer);
+    this._transferTimer = setTimeout(() => this._settleTransfer(t, 'unconfirmed'), TRANSFER_TIMEOUT_MS);
+    try {
+      await adapter.transferToQueue(call.interactionId, q.queueId);
+      if (session === this._session) this._settleTransfer(t, 'done');
+    } catch (err) {
+      log.warn('Transfer to queue failed', err);
+      if (session === this._session) this._settleTransfer(t, 'failed', errorReason(err));
+    }
+  }
+
+  _settleTransfer(t, phase, reason = '') {
+    const cur = this._transfer;
+    if (!cur || cur.id !== t.id) return; // a newer request, or the widget restarted
+    // A late answer from Webex may still replace "not confirmed"; nothing replaces a real answer.
+    if (cur.phase !== 'pending' && !(cur.phase === 'unconfirmed' && phase !== 'unconfirmed')) return;
+    if (phase !== 'unconfirmed') clearTimeout(this._transferTimer);
+    this._transfer = { ...cur, phase, reason };
+    if (phase === 'done') {
+      this._announce(STRINGS.transferred(t.label));
+    } else {
+      this._announce(phase === 'failed' ? STRINGS.transferFailed(t.label, reason) : STRINGS.transferNotConfirmed(t.label), true);
+      this._audio.play('failure');
+    }
+    this._renderCall();
   }
 
   /** Called only after the agent pressed END CALL and then "Yes, end call". */
   async _endCall(call) {
     const adapter = this._adapter;
-    if (!adapter || this._endingId || !call || !call.interactionId) return;
+    if (!adapter || this._endingId || this._transferPending() || !call || !call.interactionId) return;
     this._endingId = call.interactionId;
     this._renderCall();
     try {

@@ -50,6 +50,12 @@ for (const [name, t] of [['dark', dark], ['light', light]]) {
       expect(contrast(t['error-msg-bg'], t['error-msg-fg'])).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t['btn-bg'], t['btn-fg'])).toBeGreaterThanOrEqual(4.5);
     });
+    it('transfer buttons: text >= 4.5:1 and the button stands out from the panel', () => {
+      expect(contrast(t['xfer-bg'], t['xfer-fg'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t['xfer-bg'], t['panel-bg'])).toBeGreaterThanOrEqual(3);
+      // Must not look like the red END CALL: clearly lighter or darker.
+      expect(contrast(t['xfer-bg'], t['notready-bg'])).toBeGreaterThanOrEqual(3);
+    });
     it('borders and focus ring >= 3:1 against the page', () => {
       expect(contrast(t.border, t.bg)).toBeGreaterThanOrEqual(3);
       expect(contrast(t.focus, t.bg)).toBeGreaterThanOrEqual(3);

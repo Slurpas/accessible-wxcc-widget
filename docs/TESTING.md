@@ -68,6 +68,8 @@ Record results in the table (Pass/Fail + notes). Never put real customer numbers
 | T19 | Call | Press "Call" on a test number, then "Call now"; also try Cancel and Escape | Outdial starts only after "Call now"; the call panel shows OUTBOUND. Cancel/Escape dial nothing. Button disabled during a call. | |
 | T20 | End call | During a connected test call press END CALL, then Escape; press again and "Yes, end call" | Escape keeps the call. "Yes, end call" ends it, panel shows WRAP-UP; Desktop's own panel agrees. | |
 | T21 | Navigation icon | Sign in; look at Desktop's left menu in the light and the dark theme; hover the icon | Headset icon visible in both themes; hovering or tabbing to it says "My Status"; clicking opens the widget page. | |
+| T22 | Quick transfer | Fill in the queue IDs in `transferQueues` (desktop-layout/README.md, "Quick transfer"). During a connected test call press one queue button (e.g. Windows) | Buttons only while connected (not ringing, on hold or wrap-up). One press: "Transferring the call to Windows…", then "Call transferred to Windows." and WRAP-UP. The call arrives in that queue (check with a second agent or in Desktop). | |
+| T23 | Quick transfer refused | Set one `queueId` to a queue the agent may not transfer to (or a deleted queue), press it during a test call | Red message with Webex's reason, read out at once; the call stays connected with the agent; the buttons work again. | |
 
 If T1 fails with "STATUS NOT VERIFIED" after ~6 s, check that the layout binds
 `$STORE.agent.channelsStatesMap` (desktop-layout/README.md) and that the tenant uses

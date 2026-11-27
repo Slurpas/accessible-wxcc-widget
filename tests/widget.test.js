@@ -398,6 +398,109 @@ describe('<accessible-wxcc-widget>', () => {
     expect(q('.call-end-btn').disabled).toBe(false);
   });
 
+  const QUEUES = [
+    { label: 'Windows', queueId: 'q-windows' },
+    { label: 'Linux', queueId: 'q-linux' },
+    { label: 'MAC', queueId: 'q-mac' },
+  ];
+
+  it('quick transfer: one press transfers the call to that queue', async () => {
+    const xfer = vi.spyOn(currentAdapter, 'transferToQueue');
+    await mount({}, { agentId: currentAdapter.agentId, transferQueues: QUEUES });
+    currentAdapter.controls.incomingCall();
+    await wait();
+    expect(q('.call-xfer').hidden).toBe(true); // ringing: nothing to transfer yet
+    currentAdapter.controls.answer();
+    await wait();
+    expect(q('.call-xfer').hidden).toBe(false);
+    const btns = qa('.call-xfer-btn');
+    expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(['Transfer to Windows', 'Transfer to Linux', 'Transfer to MAC']);
+    expect(btns.map((b) => b.querySelector('.call-xfer-label').textContent)).toEqual(['Windows', 'Linux', 'MAC']);
+
+    btns[1].focus();
+    btns[1].click(); // no second question
+    expect(xfer).toHaveBeenCalledTimes(1);
+    expect(xfer).toHaveBeenCalledWith(expect.stringMatching(/^mock-call-/), 'q-linux');
+    expect(btns[1].querySelector('.call-xfer-label').textContent).toBe('Transferring…');
+    expect(btns.every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+    expect(q('.call-end-btn').disabled).toBe(true);
+    btns[0].click(); // ignored while the first transfer is under way
+    expect(xfer).toHaveBeenCalledTimes(1);
+
+    await wait(120);
+    expect(q('.badge-state').textContent).toBe('WRAP-UP');
+    expect(q('.call-xfer').hidden).toBe(true);
+    expect(q('.call-xfer-note').dataset.kind).toBe('done');
+    expect(q('.call-xfer-note').textContent).toBe('Call transferred to Linux.');
+    expect(q('.sr-only[role="status"]').textContent).toBe('Call transferred to Linux.');
+    expect(el.shadowRoot.activeElement).toBe(q('.call-xfer-note')); // focus not lost
+    currentAdapter.controls.wrapUp();
+    await wait();
+    expect(q('.call-xfer-note').hidden).toBe(true);
+  });
+
+  it('quick transfer: a failure is announced at once and the call stays with the agent', async () => {
+    await mount({}, { agentId: currentAdapter.agentId, transferQueues: QUEUES });
+    currentAdapter.controls.incomingCall();
+    currentAdapter.controls.answer();
+    await wait();
+    currentAdapter.controls.failNextTransfer();
+    qa('.call-xfer-btn')[0].click();
+    await wait(120);
+    expect(q('.sr-only[role="alert"]').textContent).toContain('The call could not be transferred to Windows.');
+    expect(q('.call-xfer-note').dataset.kind).toBe('failed');
+    expect(q('.badge-state').textContent).toBe('CONNECTED');
+    expect(qa('.call-xfer-btn').every((b) => b.getAttribute('aria-disabled') === 'false')).toBe(true);
+    expect(q('.call-end-btn').disabled).toBe(false);
+  });
+
+  it('quick transfer: buttons only for valid layout entries, also given as JSON text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const text = JSON.stringify([
+      { label: 'Windows', queueId: 'PASTE THE WINDOWS QUEUE ID HERE' },
+      { label: 'Linux', queueId: 'q-linux' },
+    ]);
+    await mount({}, { agentId: currentAdapter.agentId, transferQueues: text });
+    currentAdapter.controls.incomingCall();
+    currentAdapter.controls.answer();
+    await wait();
+    expect(qa('.call-xfer-btn').map((b) => b.getAttribute('aria-label'))).toEqual(['Transfer to Linux']);
+    expect(warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('transferQueues[0] (Windows)'));
+    el.transferQueues = [];
+    expect(q('.call-xfer').hidden).toBe(true);
+    warn.mockRestore();
+  });
+
+  it('quick transfer: no buttons without queues, before answering or on hold', async () => {
+    await mount({}, { agentId: currentAdapter.agentId });
+    currentAdapter.controls.incomingCall();
+    currentAdapter.controls.answer();
+    await wait();
+    expect(q('.call-xfer').hidden).toBe(true);
+    el.transferQueues = QUEUES; // the layout can set them at any time
+    expect(q('.call-xfer').hidden).toBe(false);
+    currentAdapter.controls.hold();
+    await wait();
+    expect(q('.call-xfer').hidden).toBe(true);
+    currentAdapter.controls.unhold();
+    await wait();
+    expect(q('.call-xfer').hidden).toBe(false);
+  });
+
+  it('quick transfer: queues set before the element is upgraded are kept', async () => {
+    const pre = document.createElement('div');
+    pre.innerHTML = '<accessible-wxcc-widget></accessible-wxcc-widget>';
+    el = pre.firstElementChild;
+    el.agentId = currentAdapter.agentId;
+    el.transferQueues = QUEUES;
+    document.body.append(pre);
+    await wait(60);
+    currentAdapter.controls.incomingCall();
+    currentAdapter.controls.answer();
+    await wait();
+    expect(qa('.call-xfer-btn')).toHaveLength(3);
+  });
+
   it('hides END CALL when the desktop profile does not allow ending calls', async () => {
     const latest = currentAdapter.getLatestData;
     currentAdapter.getLatestData = () => ({ ...latest(), isEndCallEnabled: false });

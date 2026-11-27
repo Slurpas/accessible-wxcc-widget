@@ -35,6 +35,7 @@ button:focus-visible,
 @media (forced-colors: active) {
   .status-card,
   .state-btn,
+  .call-xfer-btn,
   .team-row,
   .badge,
   .panel {

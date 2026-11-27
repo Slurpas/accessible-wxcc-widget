@@ -81,6 +81,15 @@ export const STRINGS = {
   endCallCancelled: 'Call not ended',
   endCallFailed: (reason) => `The call could not be ended. ${reason}`,
 
+  // Quick transfer to a queue (buttons set in the Desktop layout)
+  transferTitle: 'Transfer to queue',
+  transferTo: (label) => `Transfer to ${label}`,
+  transferPending: 'Transferring…',
+  transferring: (label) => `Transferring the call to ${label}…`,
+  transferred: (label) => `Call transferred to ${label}.`,
+  transferFailed: (label, reason) => `The call could not be transferred to ${label}. ${reason} The call is still with you.`,
+  transferNotConfirmed: (label) => `Webex has not confirmed the transfer to ${label}. Check the call in Desktop.`,
+
   // Team panel
   teamDisabled: 'The team list is turned off in this layout.',
   teamUnavailable: 'The team list is not available.',

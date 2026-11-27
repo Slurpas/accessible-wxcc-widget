@@ -50,7 +50,12 @@
                 "taskMap": "$STORE.agentContact.taskMap",
                 "isOutboundEnabledForAgent": "$STORE.agent.isOutboundEnabledForAgent",
                 "isOutboundEnabledForTenant": "$STORE.agent.isOutboundEnabledForTenant",
-                "outDialEp": "$STORE.agent.outDialEp"
+                "outDialEp": "$STORE.agent.outDialEp",
+                "transferQueues": [
+                  { "label": "Windows", "queueId": "PASTE THE WINDOWS QUEUE ID HERE" },
+                  { "label": "Linux", "queueId": "PASTE THE LINUX QUEUE ID HERE" },
+                  { "label": "MAC", "queueId": "PASTE THE MAC QUEUE ID HERE" }
+                ]
               },
               "wrapper": {
                 "title": "My Status",

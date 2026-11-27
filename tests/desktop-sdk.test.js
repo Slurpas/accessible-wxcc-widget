@@ -28,7 +28,7 @@ const sdk = vi.hoisted(() => {
       }),
     },
     agentStateInfo,
-    agentContact: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    agentContact: { addEventListener: vi.fn(), removeEventListener: vi.fn(), vteamTransferV2: vi.fn(async () => ({ data: {} })) },
     dialer: { startOutdial: vi.fn(async () => ({ data: {} })), addEventListener: vi.fn(), removeEventListener: vi.fn() },
     logger: { createLogger: () => null },
   };
@@ -75,6 +75,18 @@ describe('connectDesktop inside Desktop', () => {
     adapter.onDialerEvent('eOutdialFailed', onFail);
     adapter.cleanup();
     expect(sdk.Desktop.dialer.removeEventListener).toHaveBeenCalledWith('eOutdialFailed', onFail);
+  });
+
+  it('transfers to a queue with vteamTransferV2 and treats a "...Failed" answer as a failure', async () => {
+    const adapter = await connectDesktop();
+    await adapter.transferToQueue('int-1', 'queue-uuid');
+    expect(sdk.Desktop.agentContact.vteamTransferV2).toHaveBeenCalledWith({ interactionId: 'int-1', data: { to: 'queue-uuid', destinationType: 'queue' } });
+    sdk.Desktop.agentContact.vteamTransferV2.mockResolvedValueOnce({ type: 'AgentVteamTransferFailed', reason: 'Queue not found' });
+    await expect(adapter.transferToQueue('int-1', 'queue-uuid')).rejects.toThrow('Queue not found');
+    sdk.Desktop.agentContact.vteamTransferV2.mockResolvedValueOnce({ data: { eventType: 'AgentVteamTransferFailedEvent' } });
+    await expect(adapter.transferToQueue('int-1', 'queue-uuid')).rejects.toThrow('Webex did not accept the transfer.');
+    sdk.Desktop.agentContact.vteamTransferV2.mockRejectedValueOnce(new Error('network'));
+    await expect(adapter.transferToQueue('int-1', 'queue-uuid')).rejects.toThrow('network');
   });
 
   it("reads only the outdial fields from Desktop's agent profile", async () => {

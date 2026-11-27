@@ -7,7 +7,7 @@ It shows, in very large type:
 
 1. **MY STATUS**: the agent's current telephony status (READY, NOT READY + reason, BUSY, WRAP-UP …).
 2. **CHANGE STATUS**: always-visible, colour-coded buttons: READY plus one button per Idle/Not Ready reason configured in the tenant.
-3. **MY CURRENT CALL**: customer number, direction, queue name and call status.
+3. **MY CURRENT CALL**: customer number, direction, queue name and call status, big quick transfer buttons (one press = blind transfer to a queue set in the Desktop layout) and END CALL.
 4. **MY TEAM** (optional): colleagues who are Ready or Not Ready, filtered to the agent's own team.
 
 No server, no database, no extra login, no stored credentials. The widget is one static

@@ -53,6 +53,9 @@
   --awx-info-fg: #e6e6e6;
   --awx-btn-bg: #2b2b2b;
   --awx-btn-fg: #ffffff;
+  /* Quick transfer buttons: inverted, so they never look like the red END CALL */
+  --awx-xfer-bg: #ffffff;
+  --awx-xfer-fg: #000000;
   color-scheme: dark;
 }
 
@@ -73,5 +76,7 @@
   --awx-info-fg: #1a1a1a;
   --awx-btn-bg: #ffffff;
   --awx-btn-fg: #000000;
+  --awx-xfer-bg: #000000;
+  --awx-xfer-fg: #ffffff;
   color-scheme: light;
 }

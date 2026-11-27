@@ -40,6 +40,7 @@
         <button data-c="external-lunch">External: Lunch</button>
         <button data-c="external-rona">External: RONA</button>
         <button data-c="failNextStateChange">Fail next status change</button>
+        <button data-c="failNextTransfer">Fail next transfer</button>
         <button data-c="offline">Simulate offline</button>
         <button data-c="online">Back online</button>
         <button data-c="remount">Unmount + remount</button>
@@ -53,6 +54,12 @@
     <script type="module">
       // ?codes=many simulates a tenant with many, long idle-code names.
       if (new URLSearchParams(location.search).get('codes') === 'many') document.getElementById('w').setAttribute('mock-codes', 'many');
+      // Quick transfer buttons, set like the Desktop layout's "transferQueues" property (demo IDs).
+      document.getElementById('w').transferQueues = [
+        { label: 'Windows', queueId: 'demo-queue-windows' },
+        { label: 'Linux', queueId: 'demo-queue-linux' },
+        { label: 'MAC', queueId: 'demo-queue-mac' },
+      ];
       await import('../src/index.js');
       const frame = document.getElementById('frame');
       document.getElementById('width').addEventListener('change', (e) => (frame.style.width = e.target.value));

@@ -40,6 +40,7 @@ Rollback: assign the team back to the original layout.
 | `isOutboundEnabledForAgent` | `$STORE.agent.isOutboundEnabledForAgent` | "Call" is hidden when outdial is off for the agent. |
 | `isOutboundEnabledForTenant` | `$STORE.agent.isOutboundEnabledForTenant` | Same, for the tenant. |
 | `outDialEp` | `$STORE.agent.outDialEp` | Outdial entry point used by "Call" in Recent calls. |
+| `transferQueues` | (not a STORE path: a list you write) | Quick transfer buttons, see [Quick transfer](#quick-transfer). |
 
 The three outdial bindings are optional. Without them the widget reads the same
 values from Desktop's own agent profile (read-only). If no entry point is found,
@@ -74,6 +75,47 @@ Desktop applies the same rules as its own dial pad.
 The visible widget only sees calls while its page is open. The optional
 `headless` block runs a hidden copy (`mode="recorder"`) that records calls while
 the agent is on other Desktop pages. It shows nothing and changes nothing.
+
+## Quick transfer
+
+Big buttons in "My current call", one per queue, for example Windows, Linux
+and MAC. One press makes a blind transfer of the current call to that queue
+(`Desktop.agentContact.vteamTransferV2`, `destinationType: "queue"`, the same
+call as the team's earlier quick-transfer widget). There is no second
+question. The agent hears "Transferring the call to Linux…" and then "Call
+transferred to Linux.", and Desktop moves the agent to wrap-up. If Webex refuses,
+the reason is read out at once and the call stays with the agent.
+
+The buttons show only while a phone call is connected (not while ringing, on
+hold or in wrap-up). END CALL stays below them.
+
+**Where to put the queue IDs:** in the Desktop layout, in the visible widget's
+`properties` (the `accessible-widget` block in
+[example-layout.json](example-layout.json)), replace each placeholder with
+the queue's ID:
+
+```json
+"transferQueues": [
+  { "label": "Windows", "queueId": "PASTE THE WINDOWS QUEUE ID HERE" },
+  { "label": "Linux", "queueId": "PASTE THE LINUX QUEUE ID HERE" },
+  { "label": "MAC", "queueId": "PASTE THE MAC QUEUE ID HERE" }
+]
+```
+
+- `label` is the text on the button (and what the agent hears: "Transfer to
+  Windows"). `queueId` is the queue's ID in Control Hub (Contact Center >
+  Queues), the same IDs the quick-transfer widget used.
+- Order in the list = order on screen. Up to 6 buttons.
+- A button appears only when its `queueId` is filled in: the placeholder text
+  (it has spaces) gives no button, so a half-finished setup shows nothing
+  broken. The browser console says which entry is incomplete.
+- If Control Hub refuses a list in `properties`, give the same list as text:
+  `"transferQueues": "[{\"label\":\"Windows\",\"queueId\":\"...\"}]"`.
+- Queue IDs live only in your layout, never in the published widget code.
+  Changing them needs no new widget version: save the layout, and agents get
+  the new buttons after reloading Desktop.
+- Put `transferQueues` only on the visible widget. The headless recorder does
+  not need it.
 
 ## End call
 

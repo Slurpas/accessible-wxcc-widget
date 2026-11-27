@@ -465,6 +465,71 @@
   border: 3px dashed var(--awx-warn-bg);
 }
 
+/* ---------- Quick transfer ---------- */
+/* One big button per queue, full width and stacked, so each is easy to hit
+   and the order never changes with the panel width. */
+.call-xfer {
+  margin: 0.2em 0 0.6em;
+}
+.call-xfer-title {
+  margin: 0 0 0.3em;
+  font-size: 1.1em;
+  font-weight: 900;
+}
+.call-xfer-buttons {
+  display: grid;
+  gap: 0.5em;
+}
+.call-xfer-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  width: 100%;
+  min-height: 64px;
+  padding: 0.3em 1em;
+  font: inherit;
+  font-size: 1.3em;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+  background: var(--awx-xfer-bg);
+  color: var(--awx-xfer-fg);
+  border: 3px solid var(--awx-current-ring);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.call-xfer-btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.call-xfer-btn.is-pending {
+  opacity: 1;
+  border-style: dashed;
+  cursor: progress;
+}
+.call-xfer-note {
+  margin: 0 0 0.6em;
+  padding: 0.5em 0.7em;
+  border-radius: 8px;
+  font-size: 1.05em;
+  font-weight: 800;
+}
+.call-xfer-note[data-kind='pending'] {
+  border: 3px dashed var(--awx-text);
+}
+.call-xfer-note[data-kind='done'] {
+  background: var(--awx-ready-bg);
+  color: var(--awx-ready-fg);
+}
+.call-xfer-note[data-kind='failed'] {
+  background: var(--awx-error-msg-bg);
+  color: var(--awx-error-msg-fg);
+}
+.call-xfer-note[data-kind='unconfirmed'] {
+  background: var(--awx-warn-bg);
+  color: var(--awx-warn-fg);
+}
+
 /* ---------- End call ---------- */
 .call-actions {
   margin: 0.2em 0 0.6em;
