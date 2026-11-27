@@ -28,7 +28,12 @@ const sdk = vi.hoisted(() => {
       }),
     },
     agentStateInfo,
-    agentContact: { addEventListener: vi.fn(), removeEventListener: vi.fn(), vteamTransferV2: vi.fn(async () => ({ data: {} })) },
+    agentContact: {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      vteamTransferV2: vi.fn(async () => ({ data: {} })),
+      blindTransferV2: vi.fn(async () => ({ data: {} })),
+    },
     dialer: { startOutdial: vi.fn(async () => ({ data: {} })), addEventListener: vi.fn(), removeEventListener: vi.fn() },
     logger: { createLogger: () => null },
   };
@@ -87,6 +92,17 @@ describe('connectDesktop inside Desktop', () => {
     await expect(adapter.transferToQueue('int-1', 'queue-uuid')).rejects.toThrow('Webex did not accept the transfer.');
     sdk.Desktop.agentContact.vteamTransferV2.mockRejectedValueOnce(new Error('network'));
     await expect(adapter.transferToQueue('int-1', 'queue-uuid')).rejects.toThrow('network');
+  });
+
+  it('transfers to a number with blindTransferV2, like the team\'s quick-transfer widget', async () => {
+    const adapter = await connectDesktop();
+    await adapter.transferToNumber('int-1', '+46701740699');
+    expect(sdk.Desktop.agentContact.blindTransferV2).toHaveBeenCalledWith({
+      interactionId: 'int-1',
+      data: { to: '+46701740699', destinationType: 'dialNumber' },
+    });
+    sdk.Desktop.agentContact.blindTransferV2.mockResolvedValueOnce({ data: { type: 'AgentBlindTransferFailedEvent', reason: 'Number not reachable' } });
+    await expect(adapter.transferToNumber('int-1', '+46701740699')).rejects.toThrow('Number not reachable');
   });
 
   it("reads only the outdial fields from Desktop's agent profile", async () => {

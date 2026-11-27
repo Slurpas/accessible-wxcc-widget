@@ -502,9 +502,12 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+/* The pressed button while Webex works on it. The usual border has the
+   button's own colour, so the dashes use the text colour to show. */
 .call-xfer-btn.is-pending {
   opacity: 1;
   border-style: dashed;
+  border-color: var(--awx-xfer-fg);
   cursor: progress;
 }
 .call-xfer-note {

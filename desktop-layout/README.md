@@ -78,44 +78,72 @@ the agent is on other Desktop pages. It shows nothing and changes nothing.
 
 ## Quick transfer
 
-Big buttons in "My current call", one per queue, for example Windows, Linux
-and MAC. One press makes a blind transfer of the current call to that queue
-(`Desktop.agentContact.vteamTransferV2`, `destinationType: "queue"`, the same
-call as the team's earlier quick-transfer widget). There is no second
-question. The agent hears "Transferring the call to Linux…" and then "Call
-transferred to Linux.", and Desktop moves the agent to wrap-up. If Webex refuses,
-the reason is read out at once and the call stays with the agent.
+Big buttons in "My current call", for example Windows, Linux and MAC. One
+press makes a blind transfer of the current call. There is no second
+question. Each button goes to one of these:
+
+- **A phone number** (`dialNumber`). This is how the team's quick-transfer
+  widget does it (`Desktop.agentContact.blindTransferV2` with
+  `destinationType: "dialNumber"`). Use the number that reaches the queue,
+  usually the dial number of an entry point whose flow puts the call in that
+  queue.
+- **A queue** (`queueId`). Webex moves the call straight into the queue
+  (`Desktop.agentContact.vteamTransferV2` with `destinationType: "queue"`).
+
+The agent hears "Transferring the call to Linux…" and then "Call transferred
+to Linux.", and Desktop moves the agent to wrap-up. If Webex refuses, the
+reason is read out at once and the call stays with the agent.
 
 The buttons show only while a phone call is connected (not while ringing, on
 hold or in wrap-up). END CALL stays below them.
 
-**Where to put the queue IDs:** in the Desktop layout, in the visible widget's
+**Where to set the buttons:** in the Desktop layout, in the visible widget's
 `properties` (the `accessible-widget` block in
-[example-layout.json](example-layout.json)), replace each placeholder with
-the queue's ID:
+[example-layout.json](example-layout.json), which has queue ID
+placeholders). Give each button a `label` and either a `dialNumber` or a
+`queueId`, for example:
 
 ```json
 "transferQueues": [
-  { "label": "Windows", "queueId": "PASTE THE WINDOWS QUEUE ID HERE" },
-  { "label": "Linux", "queueId": "PASTE THE LINUX QUEUE ID HERE" },
+  { "label": "Windows", "dialNumber": "PASTE THE WINDOWS NUMBER HERE" },
+  { "label": "Linux", "dialNumber": "PASTE THE LINUX NUMBER HERE" },
   { "label": "MAC", "queueId": "PASTE THE MAC QUEUE ID HERE" }
 ]
 ```
 
 - `label` is the text on the button (and what the agent hears: "Transfer to
-  Windows"). `queueId` is the queue's ID in Control Hub (Contact Center >
-  Queues), the same IDs the quick-transfer widget used.
-- Order in the list = order on screen. Up to 6 buttons.
-- A button appears only when its `queueId` is filled in: the placeholder text
-  (it has spaces) gives no button, so a half-finished setup shows nothing
-  broken. The browser console says which entry is incomplete.
+  Windows").
+- `dialNumber` is a phone number in the form that works in Desktop's own
+  dial pad, for example with a leading + and the country code. Spaces and
+  dashes are allowed.
+- `queueId` is the queue's own ID in Control Hub (Contact Center > Queues),
+  not the ID of an entry point or channel with the same name.
+- One or the other per button, not both. Order in the list = order on
+  screen. Up to 6 buttons.
+- A button appears only when it is filled in: the placeholder text gives no
+  button, so a half-finished setup shows nothing broken. The browser console
+  says which entry is incomplete (by its label, never the number).
 - If Control Hub refuses a list in `properties`, give the same list as text:
-  `"transferQueues": "[{\"label\":\"Windows\",\"queueId\":\"...\"}]"`.
-- Queue IDs live only in your layout, never in the published widget code.
-  Changing them needs no new widget version: save the layout, and agents get
-  the new buttons after reloading Desktop.
+  `"transferQueues": "[{\"label\":\"Windows\",\"dialNumber\":\"...\"}]"`.
+- Numbers and queue IDs live only in your layout, never in the published
+  widget code. Changing them needs no new widget version: save the layout,
+  and agents get the new buttons after reloading Desktop.
 - Put `transferQueues` only on the visible widget. The headless recorder does
   not need it.
+
+**If a transfer fails:** the agent hears Webex's own reason: "The call could
+not be transferred to MAC. *reason*. The call is still with you." The browser
+console has the line "Transfer to queue failed" (or "Transfer to number
+failed") with the same reason and Webex's `trackingId`, which Cisco support
+can look up. Check, in this order:
+
+1. Can the agent transfer a call there with Desktop's own Transfer button? If
+   Desktop refuses too, fix that first in Control Hub (the agent's desktop
+   profile, dial plan or the queue's settings). The widget cannot do more
+   than Desktop allows.
+2. For `dialNumber`: does the number reach the right entry point?
+3. For `queueId`: is it the ID of a telephony queue itself, not of an entry
+   point or channel?
 
 ## End call
 

@@ -2,6 +2,15 @@
  * All user-facing text in one place so it can be translated or reworded
  * without touching the logic. Keep wording short and plain.
  */
+
+/** A reason from Webex as a sentence of its own, so the next sentence does not run into it. */
+export function sentence(text) {
+  const s = String(text || '').trim();
+  return !s || /[.!?…]$/.test(s) ? s : `${s}.`;
+}
+
+const sentences = (...parts) => parts.filter(Boolean).join(' ');
+
 export const STRINGS = {
   widgetTitle: 'Accessible agent panel',
 
@@ -40,7 +49,7 @@ export const STRINGS = {
   readyButton: 'READY',
   notReadyFallback: 'NOT READY',
   requesting: (label) => `Requesting ${label}…`,
-  requestFailed: (label, reason) => `Could not change to ${label}. ${reason}`,
+  requestFailed: (label, reason) => sentences(`Could not change to ${label}.`, sentence(reason)),
   requestNotConfirmed: (label) =>
     `Webex has not confirmed ${label} yet. Check your status before taking calls.`,
   statusAnnounce: (label, reason) => (reason ? `Your status is now ${label}, ${reason}` : `Your status is now ${label}`),
@@ -79,7 +88,7 @@ export const STRINGS = {
   endCallYes: 'Yes, end call',
   endCallPending: 'Ending call…',
   endCallCancelled: 'Call not ended',
-  endCallFailed: (reason) => `The call could not be ended. ${reason}`,
+  endCallFailed: (reason) => sentences('The call could not be ended.', sentence(reason)),
 
   // Quick transfer to a queue (buttons set in the Desktop layout)
   transferTitle: 'Transfer to queue',
@@ -87,7 +96,8 @@ export const STRINGS = {
   transferPending: 'Transferring…',
   transferring: (label) => `Transferring the call to ${label}…`,
   transferred: (label) => `Call transferred to ${label}.`,
-  transferFailed: (label, reason) => `The call could not be transferred to ${label}. ${reason} The call is still with you.`,
+  transferFailed: (label, reason) =>
+    sentences(`The call could not be transferred to ${label}.`, sentence(reason), 'The call is still with you.'),
   transferNotConfirmed: (label) => `Webex has not confirmed the transfer to ${label}. Check the call in Desktop.`,
 
   // Team panel
@@ -127,7 +137,7 @@ export const STRINGS = {
   dialAgentOff: 'Calling from this list is not available: outdial is not enabled for you in Webex.',
   dialPending: 'Calling…',
   dialing: (spoken) => `Calling ${spoken}`,
-  dialFailed: (reason) => `The call could not be started. ${reason}`,
+  dialFailed: (reason) => sentences('The call could not be started.', sentence(reason)),
   dialCancelled: 'Call cancelled',
 
   // Settings

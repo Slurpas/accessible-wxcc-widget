@@ -77,6 +77,21 @@ export async function connectDesktop(win = globalThis) {
 }
 
 /**
+ * Webex may answer a refused transfer with a "...Failed" event instead of an
+ * error, so that counts as a failure too.
+ */
+function transferAnswer(res) {
+  const d = (res && res.data) || {};
+  const type = String((res && res.type) || d.type || d.eventType || '');
+  if (/failed/i.test(type)) {
+    const err = new Error((res && res.reason) || d.reason || 'Webex did not accept the transfer.');
+    err.code = type;
+    throw err;
+  }
+  return res;
+}
+
+/**
  * Wrap the Desktop SDK object in the adapter interface used by services.
  * Exported for tests; production code uses connectDesktop().
  */
@@ -155,21 +170,19 @@ export function createDesktopAdapter(Desktop) {
 
     /**
      * Blind transfer of a call to a queue: SDK 3.0.1
-     * Desktop.agentContact.vteamTransferV2({interactionId, data:{to, destinationType:'queue'}})
-     * (same call as the team's existing quick-transfer widget). Webex may
-     * answer a rejected transfer with a "...Failed" event instead of an
-     * error, so that counts as a failure too.
+     * Desktop.agentContact.vteamTransferV2({interactionId, data:{to, destinationType:'queue'}}).
      */
     async transferToQueue(interactionId, queueId) {
-      const res = await Desktop.agentContact.vteamTransferV2({ interactionId, data: { to: queueId, destinationType: 'queue' } });
-      const d = (res && res.data) || {};
-      const type = String((res && res.type) || d.type || d.eventType || '');
-      if (/failed/i.test(type)) {
-        const err = new Error((res && res.reason) || d.reason || 'Webex did not accept the transfer.');
-        err.code = type;
-        throw err;
-      }
-      return res;
+      return transferAnswer(await Desktop.agentContact.vteamTransferV2({ interactionId, data: { to: queueId, destinationType: 'queue' } }));
+    },
+
+    /**
+     * Blind transfer of a call to a phone number, as the team's existing
+     * quick-transfer widget does it: SDK 3.0.1
+     * Desktop.agentContact.blindTransferV2({interactionId, data:{to, destinationType:'dialNumber'}}).
+     */
+    async transferToNumber(interactionId, dialNumber) {
+      return transferAnswer(await Desktop.agentContact.blindTransferV2({ interactionId, data: { to: dialNumber, destinationType: 'dialNumber' } }));
     },
 
     /**

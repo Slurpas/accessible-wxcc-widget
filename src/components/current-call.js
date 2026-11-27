@@ -2,13 +2,14 @@
  * "MY CURRENT CALL" panel: large customer number, direction, queue, status,
  * quick transfer buttons and an END CALL button.
  *
- * - Transfer buttons (one per queue in the Desktop layout) transfer the call
- *   at once, without a second question: that is what they are for.
+ * - Transfer buttons (one per queue or number in the Desktop layout) transfer
+ *   the call at once, without a second question: that is what they are for.
  * - Ending always needs a second, explicit "Yes, end call" press; Escape or
  *   Cancel backs out.
  */
 import { h, setText } from './dom.js';
 import { STRINGS } from '../i18n/strings.js';
+import { transferTarget } from '../services/transfer-queues.js';
 
 /** Read phone numbers digit by digit: "+46 46 123" -> "plus 4 6, 4 6, 1 2 3". */
 export function spokenNumber(n) {
@@ -53,7 +54,7 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
   // note is the visible copy and takes focus if the pressed button goes away.
   const xferNote = h('p', { class: 'call-xfer-note', tabindex: '-1', hidden: true });
   let queueKey = '';
-  /** @type {{btn: HTMLButtonElement, labelEl: HTMLElement, queue: {label: string, queueId: string}}[]} */
+  /** @type {{btn: HTMLButtonElement, labelEl: HTMLElement, queue: {label: string, queueId?: string, dialNumber?: string}}[]} */
   let queueButtons = [];
 
   const endBtn = h('button', { type: 'button', class: 'call-end-btn', text: STRINGS.endCall });
@@ -101,7 +102,7 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
   });
 
   function setQueues(queues) {
-    const key = JSON.stringify(queues.map((q) => [q.label, q.queueId]));
+    const key = JSON.stringify(queues.map((q) => [q.label, transferTarget(q)]));
     if (key === queueKey) return;
     queueKey = key;
     queueButtons = queues.map((q) => {
@@ -150,8 +151,8 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
   /**
    * @param {object} snap ContactService snapshot
    * @param {{canEnd?: boolean, pending?: boolean,
-   *          queues?: {label: string, queueId: string}[],
-   *          transfer?: {interactionId: string, label: string, queueId: string, phase: string, reason?: string} | null}} [opts]
+   *          queues?: {label: string, queueId?: string, dialNumber?: string}[],
+   *          transfer?: {interactionId: string, label: string, target: string, phase: string, reason?: string} | null}} [opts]
    *   canEnd: the profile allows ending calls; pending: END CALL sent;
    *   queues: quick transfer buttons; transfer: the last transfer request
    */
@@ -177,7 +178,7 @@ export function createCurrentCall({ onEnd = () => {}, onCancel = () => {}, onTra
     const xferPending = !!t && t.phase === 'pending';
     xfer.hidden = !(queues.length && telephony && (c.callState === 'CONNECTED' || xferPending));
     for (const b of queueButtons) {
-      const busy = xferPending && t.queueId === b.queue.queueId;
+      const busy = xferPending && t.target === transferTarget(b.queue);
       b.btn.setAttribute('aria-disabled', String(xferPending || !!opts.pending));
       b.btn.classList.toggle('is-pending', busy);
       if (busy) b.btn.setAttribute('aria-busy', 'true');

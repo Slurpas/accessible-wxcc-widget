@@ -96,6 +96,26 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
 
   const wait = (ms = latencyMs) => new Promise((r) => setTimeout(r, ms));
 
+  /** Mock quick transfer: never reaches Webex; the call leaves the agent (wrap-up) like a real blind transfer. */
+  async function mockTransfer(interactionId, kind) {
+    await wait();
+    if (offline) throw new Error('Mock: network unavailable');
+    if (failNextXfer) {
+      failNextXfer = false;
+      // The way Desktop rejects a refused REST call: an empty message, Webex's answer in details.msg.
+      throw Object.assign(new Error(), {
+        id: 'Service.reqs.generic.failure',
+        details: {
+          trackingId: `mock_${interactionId}`,
+          msg: { errorType: 'Bad Request', errorMessage: `Mock: the ${kind} did not accept the call.`, reasonCode: 1000 },
+        },
+      });
+    }
+    if (!tasks.has(interactionId)) throw new Error('Mock: no such call');
+    adapter.controls.endCall(interactionId);
+    return { data: { interactionId } };
+  }
+
   function emit(name, payload) {
     for (const fn of [...(listeners.get(name) || [])]) fn(payload);
   }
@@ -240,18 +260,8 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
       return { data: { interactionId } };
     },
 
-    /** Mock quick transfer: never reaches Webex; the call leaves the agent (wrap-up) like a real blind transfer. */
-    async transferToQueue(interactionId, queueId) {
-      await wait();
-      if (offline) throw new Error('Mock: network unavailable');
-      if (failNextXfer) {
-        failNextXfer = false;
-        throw new Error('Mock: the queue did not accept the call.');
-      }
-      if (!tasks.has(interactionId)) throw new Error('Mock: no such call');
-      adapter.controls.endCall(interactionId);
-      return { data: { interactionId, queueId } };
-    },
+    transferToQueue: (interactionId) => mockTransfer(interactionId, 'queue'),
+    transferToNumber: (interactionId) => mockTransfer(interactionId, 'number'),
 
     async fetchPostInteractionTasks() {
       await wait();

@@ -439,19 +439,48 @@ describe('<accessible-wxcc-widget>', () => {
     expect(q('.call-xfer-note').hidden).toBe(true);
   });
 
-  it('quick transfer: a failure is announced at once and the call stays with the agent', async () => {
+  it('quick transfer: a failure is announced at once with Webex\'s reason, and the call stays with the agent', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await mount({}, { agentId: currentAdapter.agentId, transferQueues: QUEUES });
     currentAdapter.controls.incomingCall();
     currentAdapter.controls.answer();
     await wait();
-    currentAdapter.controls.failNextTransfer();
+    currentAdapter.controls.failNextTransfer(); // rejects like Desktop: empty message, reason in details.msg
     qa('.call-xfer-btn')[0].click();
     await wait(120);
-    expect(q('.sr-only[role="alert"]').textContent).toContain('The call could not be transferred to Windows.');
+    const said = 'The call could not be transferred to Windows. Mock: the queue did not accept the call. The call is still with you.';
+    expect(q('.sr-only[role="alert"]').textContent).toBe(said);
+    expect(q('.call-xfer-note').textContent).toBe(said);
+    expect(warn).toHaveBeenCalledWith(
+      expect.anything(),
+      'Transfer to queue failed',
+      expect.stringMatching(/^Error: Mock: the queue did not accept the call\. \[id=Service\.reqs\.generic\.failure, reasonCode=1000, trackingId=mock_/),
+    );
+    warn.mockRestore();
     expect(q('.call-xfer-note').dataset.kind).toBe('failed');
     expect(q('.badge-state').textContent).toBe('CONNECTED');
     expect(qa('.call-xfer-btn').every((b) => b.getAttribute('aria-disabled') === 'false')).toBe(true);
     expect(q('.call-end-btn').disabled).toBe(false);
+  });
+
+  it('quick transfer: a button with a number transfers to that number', async () => {
+    const toQueue = vi.spyOn(currentAdapter, 'transferToQueue');
+    const toNumber = vi.spyOn(currentAdapter, 'transferToNumber');
+    const mixed = [QUEUES[0], { label: 'MAC', dialNumber: '+46 70 174 06 99' }]; // fictional number
+    await mount({}, { agentId: currentAdapter.agentId, transferQueues: mixed });
+    currentAdapter.controls.incomingCall();
+    currentAdapter.controls.answer();
+    await wait();
+    const btns = qa('.call-xfer-btn');
+    expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual(['Transfer to Windows', 'Transfer to MAC']);
+    expect(el.shadowRoot.innerHTML).not.toMatch(/1740699|174 06 99/); // the number is never in the page
+    btns[1].click();
+    expect(toNumber).toHaveBeenCalledWith(expect.stringMatching(/^mock-call-/), '+46701740699');
+    expect(toQueue).not.toHaveBeenCalled();
+    expect(btns.map((b) => b.classList.contains('is-pending'))).toEqual([false, true]);
+    await wait(120);
+    expect(q('.badge-state').textContent).toBe('WRAP-UP');
+    expect(q('.call-xfer-note').textContent).toBe('Call transferred to MAC.');
   });
 
   it('quick transfer: buttons only for valid layout entries, also given as JSON text', async () => {
