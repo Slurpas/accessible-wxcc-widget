@@ -9,17 +9,20 @@ npm run check     # tests + production build + bundle verification
 
 ### Results: 27 Nov 2026, Node 24.13, Vitest 5.1, jsdom 30.1
 
-**17 test files, 237 tests, all passed.** Added since 3 Nov (180 tests): quick transfer,
-ANSWER, the Swedish clock and the grouped layout. New and changed files:
+**17 test files, 261 tests, all passed.** Added since 3 Nov (180 tests): quick transfer,
+ANSWER, the Swedish clock, the grouped layout and the RINGING status (Webex's `Reserved`,
+which showed as "? UNKNOWN" in the pilot). New and changed files:
 
 | File | Tests | Covers |
 |---|---|---|
-| `widget.test.js` | 42 | As below, plus **quick transfer** (one press, failure with Webex's reason, queue by name, no phone-number buttons, valid layout entries only) and **ANSWER** (only while ringing; "Answering…"; focus on the number after answering, never on a transfer button; "still ringing" note after 6 s; Desktop's refusal announced; no button when Desktop cannot answer), the panel groups and the clock in the top bar |
+| `widget.test.js` | 44 | As below, plus **quick transfer** (one press, failure with Webex's reason, queue by name, no phone-number buttons, valid layout entries only) and **ANSWER** (only while ringing; "Answering…"; focus on the number after answering, never on a transfer button; "still ringing" note after 6 s; Desktop's refusal announced; no button when Desktop cannot answer), the panel groups and the clock in the top bar; **RINGING** while a call rings, with only "Incoming call from …" announced (checked to fail without the fix), and "Your status is now RINGING" when no ringing call is shown yet |
+| `status-mapper.test.js` | 27 | As below, plus `Reserved` → RINGING, RINGING sorted with BUSY, and every status has an icon, a label, help text and a colour rule |
+| `team-realtime.test.js` | 8 | As below; a colleague whose call rings (`Reserved`) shows as RINGING, not UNKNOWN |
 | `current-call.test.js` | 3 | Call panel: ANSWER only for an inbound telephony call that rings (not outdials, chat or connected calls); direction and status beside the title; transfer buttons labelled by queue |
 | `clock.test.js` | 5 | Swedish time (Europe/Stockholm) with summer and winter time, 24-hour, the date after midnight; "Since" and other times match the clock; wakes just after each minute; not a live region |
 | `transfer-queues.test.js` | 13 | Layout `transferQueues` parsing (label, queueId or queueName, limits, phone numbers refused), queue lookup in Webex's list by ID then name |
 | `desktop-sdk.test.js` | 13 | As below, plus the transfer lookup (`vteamList` then `vteamTransferV2`, reload once, session ID from events kept in memory only, failures) and ANSWER through `Desktop.actions.acceptWebRtcCall()` |
-| `contrast.test.js` | 36 | As below, plus the transfer and ANSWER buttons against the panel and their busy borders, and the clock label on the page background |
+| `contrast.test.js` | 46 | As below, plus the transfer and ANSWER buttons against the panel and their busy borders, the clock label on the page background, and every status colour rule uses a checked text/background pair |
 
 Earlier results (3 Nov 2026, 13 files, 180 tests):
 
@@ -74,7 +77,7 @@ Record results in the table (Pass/Fail + notes). Never put real customer numbers
 | T4 | NOT READY buttons | Press each reason button | Red NOT READY + correct reason; header matches. | |
 | T5 | Aux codes mapped | Compare buttons with the desktop profile's idle codes | One button per non-system code, exact names. | |
 | T6 | External change | Change state from the Desktop header (and have a supervisor change it) | Widget updates by itself within ~1 s. | |
-| T7 | Incoming call | Call the test entry point while READY | Panel shows RINGING, then CONNECTED, number, INBOUND, queue name; status BUSY. | |
+| T7 | Incoming call | Call the test entry point while READY | Panel shows RINGING, then CONNECTED, number, INBOUND, queue name. My status shows ☏ RINGING (amber) while it rings, never "? UNKNOWN", then BUSY. The screen reader says "Incoming call from …, queue …", not "Your status is now …". | |
 | T8 | Outbound call | Make an outdial | OUTBOUND; customer number = dialled number; queue/outdial queue shown. | |
 | T9 | Hold / ANI / consult | Hold, unhold; if available, transfer/consult | ON HOLD then CONNECTED; consult shows CONSULTING. | |
 | T10 | Call ends | Customer hangs up; complete wrap-up | WRAP-UP while wrapping; panel clears to "No active call" after wrap-up. | |

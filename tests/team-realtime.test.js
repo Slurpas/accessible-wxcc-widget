@@ -28,19 +28,21 @@ describe('real-time team mapping', () => {
     expect([...states.keys()]).toEqual([]);
   });
 
-  it('uses the current contact for BUSY / WRAP-UP and keeps unknown states visible', () => {
+  it('uses the current contact for BUSY / WRAP-UP, shows RINGING and keeps unknown states visible', () => {
     const states = new Map();
     const contacts = new Map();
-    applyUpdate(states, msg(agent('a', 'Available'), agent('b', 'Available'), agent('c', 'Reserved')));
+    applyUpdate(states, msg(agent('a', 'Available'), agent('b', 'Available'), agent('c', 'Reserved'), agent('d', 'SomethingNew')));
     applyUpdate(contacts, { datasetName: DATASET_CONTACTS, datasetValues: [
       { key: 'a1', data: { agentId: 'a', interactionId: 'i1', contactStatus: 'connected', channelType: 'telephony' } },
       { key: 'b1', data: { agentId: 'b', interactionId: 'i2', contactStatus: 'wrapup', channelType: 'telephony' } },
     ] });
     const rows = mapRealtimeAgents(states, contacts, { teamId: 'T1' }).rows;
+    // RINGING sorts with BUSY, so a row stays put when the call is answered.
     expect(rows.map((x) => [x.id, x.display, x.reason])).toEqual([
       ['a', DISPLAY.BUSY, ''],
+      ['c', DISPLAY.RINGING, ''],
       ['b', DISPLAY.WRAP_UP, ''],
-      ['c', DISPLAY.UNKNOWN, 'Reserved'],
+      ['d', DISPLAY.UNKNOWN, 'SomethingNew'],
     ]);
   });
 

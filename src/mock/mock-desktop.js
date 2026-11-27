@@ -294,6 +294,8 @@ export function createMockAdapter({ latencyMs = 400, manyCodes = false, realtime
         const id = `mock-call-${++callSeq}`;
         tasks.set(id, { ani, dnis, queue, outbound: false, state: 'new' });
         contactEvent('eAgentOfferContact', id, 'new');
+        // Webex reserves the agent while the call rings: Available -> Reserved -> Engaged.
+        setChannel('Reserved', '0', 'Reserved');
         return id;
       },
       outboundCall({ dnis = '+46 40 555 123', ani = '+46 46 999 000', queue = 'Outdial (demo)' } = {}) {

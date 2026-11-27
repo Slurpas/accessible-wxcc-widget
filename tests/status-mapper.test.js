@@ -1,11 +1,24 @@
 import { describe, it, expect } from 'vitest';
-import { mapAgentState, mapBuddyState, toMillis, compareTeamMembers, DISPLAY } from '../src/utils/status-mapper.js';
+import { readFileSync } from 'node:fs';
+import { mapAgentState, mapBuddyState, toMillis, compareTeamMembers, DISPLAY, ICONS } from '../src/utils/status-mapper.js';
+import { STRINGS } from '../src/i18n/strings.js';
+
+describe('display keys', () => {
+  const mainCss = readFileSync('src/styles/main.css', 'utf8');
+  it.each(Object.values(DISPLAY))('%s has an icon, a label, help text and a colour rule', (key) => {
+    expect(ICONS[key]).toBeTruthy();
+    expect(STRINGS.status[key]).toBeTruthy();
+    expect(STRINGS.statusHelp[key]).toBeTruthy();
+    expect(mainCss).toContain(`[data-status='${key}']`);
+  });
+});
 
 describe('mapAgentState', () => {
   it.each([
     ['Available', DISPLAY.READY],
     ['available', DISPLAY.READY],
     ['Idle', DISPLAY.NOT_READY],
+    ['Reserved', DISPLAY.RINGING],
     ['Engaged', DISPLAY.BUSY],
     ['WrapUp', DISPLAY.WRAP_UP],
     ['wrap-up', DISPLAY.WRAP_UP],
@@ -55,5 +68,13 @@ describe('compareTeamMembers', () => {
       { name: 'Anna', display: DISPLAY.READY },
     ].sort(compareTeamMembers);
     expect(rows.map((r) => r.name)).toEqual(['Anna', 'maria', 'Erik']);
+  });
+  it('keeps RINGING and BUSY together, so answering does not move a row', () => {
+    const rows = [
+      { name: 'Cecilia', display: DISPLAY.BUSY },
+      { name: 'Bo', display: DISPLAY.WRAP_UP },
+      { name: 'Alva', display: DISPLAY.RINGING },
+    ].sort(compareTeamMembers);
+    expect(rows.map((r) => r.name)).toEqual(['Alva', 'Cecilia', 'Bo']);
   });
 });

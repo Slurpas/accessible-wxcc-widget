@@ -7,6 +7,7 @@
 export const DISPLAY = Object.freeze({
   READY: 'READY',
   NOT_READY: 'NOT_READY',
+  RINGING: 'RINGING',
   BUSY: 'BUSY',
   WRAP_UP: 'WRAP_UP',
   RONA: 'RONA',
@@ -20,6 +21,7 @@ export const DISPLAY = Object.freeze({
 export const ICONS = Object.freeze({
   READY: '✔',
   NOT_READY: '✖',
+  RINGING: '☏',
   BUSY: '☎',
   WRAP_UP: '✎',
   RONA: '⚠',
@@ -35,6 +37,8 @@ export const ICONS = Object.freeze({
  *
  * Values documented by Cisco: Available, Idle, Engaged, WrapUp.
  * RONA is a documented system state (Redirection on No Answer).
+ * Reserved: a contact has been offered and is ringing, not yet answered
+ * (seen in a real tenant: Available -> Reserved -> Engaged on answer).
  * Anything else is shown as UNKNOWN rather than guessed.
  */
 export function mapAgentState(agentState) {
@@ -44,6 +48,8 @@ export function mapAgentState(agentState) {
       return DISPLAY.READY;
     case 'idle':
       return DISPLAY.NOT_READY;
+    case 'reserved':
+      return DISPLAY.RINGING;
     case 'engaged':
     case 'busy':
       return DISPLAY.BUSY;
@@ -78,8 +84,11 @@ export function toMillis(ts) {
   return n < 1e12 ? n * 1000 : n;
 }
 
-/** Sort order for the team list: READY first, then other logged-in states. */
-const TEAM_ORDER = { READY: 0, NOT_READY: 1, BUSY: 2, WRAP_UP: 3, RONA: 4, UNKNOWN: 5, OFFLINE: 6 };
+/**
+ * Sort order for the team list: READY first, then other logged-in states.
+ * RINGING shares BUSY's place, so a row does not move when the call is answered.
+ */
+const TEAM_ORDER = { READY: 0, NOT_READY: 1, RINGING: 2, BUSY: 2, WRAP_UP: 3, RONA: 4, UNKNOWN: 5, OFFLINE: 6 };
 
 export function compareTeamMembers(a, b) {
   const d = (TEAM_ORDER[a.display] ?? 9) - (TEAM_ORDER[b.display] ?? 9);

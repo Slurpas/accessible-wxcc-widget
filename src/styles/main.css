@@ -277,6 +277,8 @@
 /* Status colours (chips, team rows) */
 [data-status='READY'] { background: var(--awx-ready-bg); color: var(--awx-ready-fg); }
 [data-status='NOT_READY'] { background: var(--awx-notready-bg); color: var(--awx-notready-fg); }
+/* Same amber as the call panel's RINGING badge: one colour for "a call is coming in". */
+[data-status='RINGING'] { background: var(--awx-busy-bg); color: var(--awx-busy-fg); }
 [data-status='BUSY'] { background: var(--awx-busy-bg); color: var(--awx-busy-fg); }
 [data-status='WRAP_UP'] { background: var(--awx-wrapup-bg); color: var(--awx-wrapup-fg); }
 [data-status='RONA'] { background: var(--awx-notready-bg); color: var(--awx-notready-fg); }

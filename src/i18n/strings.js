@@ -26,6 +26,7 @@ export const STRINGS = {
   status: {
     READY: 'READY',
     NOT_READY: 'NOT READY',
+    RINGING: 'RINGING',
     BUSY: 'BUSY',
     WRAP_UP: 'WRAP-UP',
     RONA: 'MISSED CALL',
@@ -39,6 +40,7 @@ export const STRINGS = {
   statusHelp: {
     READY: 'You can receive calls.',
     NOT_READY: 'You will not receive calls.',
+    RINGING: 'A call is ringing for you. Answer it to take the call.',
     BUSY: 'You are handling a call.',
     WRAP_UP: 'Call finished. Complete wrap-up to continue.',
     RONA: 'A call was not answered in time. You will not receive calls until you choose READY.',

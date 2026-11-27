@@ -179,6 +179,29 @@ describe('<accessible-wxcc-widget>', () => {
     expect(q('.call-empty').hidden).toBe(false);
   });
 
+  it('status shows RINGING while a call rings (Webex "Reserved"), and only the call is announced', async () => {
+    await mount({}, { agentId: currentAdapter.agentId });
+    currentAdapter.controls.incomingCall({ ani: '+46 70 174 06 42', queue: 'Support' });
+    await wait(80);
+    expect(q('.status-card').dataset.status).toBe('RINGING');
+    expect(q('.status-label').textContent).toBe('RINGING');
+    expect(q('.status-icon').textContent).toBe('☏');
+    expect(q('.status-help').textContent).toBe('A call is ringing for you. Answer it to take the call.');
+    // The status change must not replace the caller's number in the announcement.
+    expect(q('[role="status"]').textContent).toBe('Incoming call from +46 70 174 06 42, queue Support');
+    currentAdapter.controls.answer();
+    await wait(80);
+    expect(q('.status-label').textContent).toBe('BUSY');
+  });
+
+  it('announces RINGING when Webex reserves the agent before the call is shown', async () => {
+    await mount({}, { agentId: currentAdapter.agentId });
+    currentAdapter.controls.setExternalState('Reserved');
+    await wait(80);
+    expect(q('.status-label').textContent).toBe('RINGING');
+    expect(q('[role="status"]').textContent).toBe('Your status is now RINGING');
+  });
+
   it('team list: filtered to own team, counts shown', async () => {
     await mount({}, { agentId: currentAdapter.agentId, teamId: currentAdapter.teamId });
     await wait(80);

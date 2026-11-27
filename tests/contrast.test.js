@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { DISPLAY } from '../src/utils/status-mapper.js';
 
 const css = readFileSync('src/styles/themes.css', 'utf8');
 const mainCss = readFileSync('src/styles/main.css', 'utf8');
@@ -45,6 +46,17 @@ export function contrast(a, b) {
 }
 
 const chipPairs = ['ready', 'notready', 'busy', 'wrapup', 'offline', 'unknown', 'error', 'lunch', 'break', 'admin', 'call-in', 'call-out'];
+
+describe('status colours', () => {
+  // A new status (like RINGING) must reuse a pair the theme checks below.
+  it.each(Object.values(DISPLAY))('%s uses a checked text/background pair', (key) => {
+    const bg = ruleToken(`[data-status='${key}']`, 'background');
+    const fg = ruleToken(`[data-status='${key}']`, 'color');
+    expect(bg).toMatch(/-bg$/);
+    expect(fg).toBe(bg.replace(/-bg$/, '-fg'));
+    expect(chipPairs).toContain(bg.replace(/-bg$/, ''));
+  });
+});
 
 for (const [name, t] of [['dark', dark], ['light', light]]) {
   describe(`${name} theme`, () => {

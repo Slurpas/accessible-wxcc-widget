@@ -405,6 +405,9 @@ export class AccessibleWxccWidget extends HTMLElement {
   _onStateNotice(n) {
     const label = (d) => STRINGS.status[d] || d;
     if (n.kind === 'confirmed' || n.kind === 'external') {
+      // The call panel has just said "Incoming call from …" for this call;
+      // a status announcement now would replace it with less useful words.
+      if (n.display === DISPLAY.RINGING && this._callRinging()) return;
       const reason = n.reasonName && n.reasonName.toUpperCase() !== label(n.display) ? n.reasonName : '';
       this._announce(STRINGS.statusAnnounce(label(n.display), reason));
       if (n.kind === 'confirmed') this._audio.play('statusChanged');
@@ -458,6 +461,13 @@ export class AccessibleWxccWidget extends HTMLElement {
     this._disposer.add(attachRecorder(contacts));
     contacts.start();
     if (this._props.taskMap) contacts.setTaskMap(this._props.taskMap);
+  }
+
+  /** True when the call panel shows a call that is still ringing. */
+  _callRinging() {
+    const contacts = this._services.contacts;
+    const call = contacts && contacts.snapshot().primary;
+    return !!call && call.callState === 'RINGING';
   }
 
   _canEndCalls() {

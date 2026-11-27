@@ -112,7 +112,8 @@ for an exact team list. Still to check: the same with an ordinary agent user.
 (current contact, for BUSY / WRAP-UP). It shows every logged-in colleague of the
 agent's own team (by `teamId`, self excluded) with the exact state and reason, and
 updates as soon as Webex pushes a change. Agents leave the list on a delete
-operation or a logged-out state. Unknown state words are shown as UNKNOWN with
+operation or a logged-out state. `Reserved` (a call ringing for that colleague) is
+shown as RINGING, sorted with BUSY. Unknown state words are shown as UNKNOWN with
 Webex's own word. If the feed is missing, rejects the subscription, reports an
 error or sends nothing within 10 s, the widget falls back to polling
 `buddyAgentsV2` every 30 s (Ready / Not Ready only), as before. Admins see the

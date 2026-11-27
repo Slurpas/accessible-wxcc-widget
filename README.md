@@ -5,7 +5,7 @@ built for a visually impaired agent/supervisor.
 
 It shows, in very large type:
 
-1. **MY STATUS**: the agent's current telephony status (READY, NOT READY + reason, BUSY, WRAP-UP …).
+1. **MY STATUS**: the agent's current telephony status (READY, NOT READY + reason, RINGING, BUSY, WRAP-UP …).
 2. **MY CURRENT CALL**: customer number, direction, queue name and call status; a big ANSWER button while a call rings; once connected, big quick transfer buttons (one press = blind transfer to a queue set in the Desktop layout) and END CALL.
 3. **CHANGE STATUS**: always-visible, colour-coded buttons: READY plus one button per Idle/Not Ready reason configured in the tenant.
 4. **RECENT CALLS**: this Desktop session's calls, newest first, with "Call" to ring a number back.
@@ -91,7 +91,7 @@ own runtime validation code.
 | 4 | Web Component | Desktop places widgets inside nested Shadow DOM; a custom element with its own Shadow DOM is recommended. Layout keys: `comp`, `script`, `properties`, `attributes`, `wrapper`. | Custom Widgets page, Help article ng08gqeb |
 | 5 | Granular state | With granular state control, read `STORE.agent.channelsStatesMap`, listen for `eAgentChannelStateChanged`, change with `stateChangeV2`. The global `subStatus` and the `updated` event are **not valid** in this model. | Agent State page, SDK Reference notes |
 | 6 | `stateChangeV2` | `{ channelType: string[], state, auxCodeId, reason?, agentId }`. The SDK validates channelType ∈ telephony/chat/email/social and non-empty `state`/`auxCodeId`. Available uses `auxCodeId "0"`. Resolves to the new `agentChannelStateDetail` per channel, or `undefined` if the service is unavailable. | Agent State page, SDK validator |
-| 7 | State values | `agentState`: Available, Idle, Engaged, WrapUp (RONA documented as a system state). STORE timestamps are **epoch seconds**; SDK/event timestamps are **epoch milliseconds**. | Widget Data page |
+| 7 | State values | `agentState`: Available, Idle, Engaged, WrapUp (RONA documented as a system state). Not in Cisco's list but seen in the pilot tenant: **Reserved** while a call is offered and ringing (Available → Reserved → Engaged on answer); shown as RINGING. STORE timestamps are **epoch seconds**; SDK/event timestamps are **epoch milliseconds**. | Widget Data page; pilot tenant (Reserved) |
 | 8 | Aux codes | `Desktop.agentConfigJsApi.fetchPaginatedAuxCodes({ workType: "IDLE_CODE", page, pageSize })` → `{ meta: { totalPages }, data: [{ id, name, isSystem, isDefault }] }`. `getIdleCodes()` deprecated since Jan 2025. | Agent State page, SDK validator |
 | 9 | Agent identity | `agentId` comes from `$STORE.agent.agentId` (layout property). `latestData` has `agentProfileID`, `teamId`, `teamName` but no `agentId`. | Widget Data page, `agent-state-info-jsapi.d.ts` |
 | 10 | Team ID | `$STORE.agent.teamId` and `latestData.teamId` both exist. | Widget Data page |
@@ -104,7 +104,7 @@ own runtime validation code.
 
 - **Vanilla JavaScript + Vite, no framework.** One self-contained IIFE bundle (`dist/accessible-wxcc-widget.js`, ~350 KB of which ~310 KB is Cisco's SDK). No runtime dependencies other than the SDK.
 - **Status = Webex's truth.** A clicked state is shown as "Requesting READY…" and becomes the big status only when Webex reports it (event, STORE update, or the `stateChangeV2` response that carries `agentChannelStateDetail`). If nothing confirms within 8 seconds, the widget says so.
-- **BUSY and WRAP-UP come from Webex's channel state** (`Engaged`, `WrapUp`), not guessed from call events.
+- **RINGING, BUSY and WRAP-UP come from Webex's channel state** (`Reserved`, `Engaged`, `WrapUp`), not guessed from call events. While a call rings, the screen reader hears "Incoming call from …"; the change to RINGING is not announced as well, because a second announcement would replace the caller's number.
 - **Status buttons are built from the tenant's aux codes.** System codes (e.g. RONA) are excluded. Colours are chosen from the code name (lunch → orange, break/fika → yellow, admin/meeting → blue, others → red); text is always shown.
 - **Team dashboard uses `buddyAgentsV2`**, the least-privileged option. It is optional (`team-dashboard="false"`), refreshes automatically every 30 s by default (minimum 15 s), only while visible, and at once when the agent returns to the Desktop tab, and keeps the last good list marked "CONNECTION ERROR" on failure. It never shows anyone as OFFLINE because a request failed.
 - **Features are isolated.** Status, call and team each start separately; a failure in one is shown in that panel only.
