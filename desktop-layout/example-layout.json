@@ -26,8 +26,8 @@
       {
         "nav": {
           "label": "My Status",
-          "icon": "stored-info",
-          "iconType": "momentumDesign",
+          "icon": "https://slurpas.github.io/accessible-wxcc-widget/accessible-wxcc-widget/nav-icon.png",
+          "iconType": "other",
           "navigateTo": "accessible-agent",
           "align": "top",
           "isDefaultLandingPage": true

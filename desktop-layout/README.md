@@ -91,5 +91,29 @@ hidden when the desktop profile does not allow agents to end calls
   so the display is correct again within a second.
 - Keep the script URL stable. Cisco advises not to change a component's script
   URL; publish new versions to the same URL (see DEPLOYMENT.md).
-- The `icon` value `stored-info` is taken from Cisco's own example. Any Momentum
-  Design icon name can be used.
+- Navigation icon: see below.
+
+## Navigation icon
+
+The page's icon in Desktop's left menu is our own image, published with the
+widget on GitHub Pages:
+
+```json
+"icon": "https://slurpas.github.io/accessible-wxcc-widget/accessible-wxcc-widget/nav-icon.png",
+"iconType": "other"
+```
+
+`"iconType": "other"` tells Desktop that `icon` is an image URL. Desktop draws
+custom images as they are (it does not recolour them for the light or dark
+theme), so the icon has a thin white outline: visible on the dark menu bar,
+invisible on the light one.
+
+To change it: replace the artwork, run `python scripts/make-nav-icon.py
+path/to/new.png` (needs Pillow), commit `public/nav-icon.png` and deploy. Keep
+the file name: the URL in the layout stays the same, and agents see the new
+icon after reloading Desktop. The build refuses icons over 50 KB.
+
+Alternative without an image: one of Cisco's own icons, which follow Desktop's
+theme, e.g. `"icon": "headset", "iconType": "momentumDesign"` (names:
+https://momentum-design.github.io/momentum-design/en/tokens/icons/). Not tested
+in our tenant: the earlier `stored-info` showed no icon there.

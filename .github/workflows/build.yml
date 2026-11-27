@@ -44,11 +44,12 @@ jobs:
           retention-days: 30
 
       # Prepare the GitHub Pages site layout: /accessible-wxcc-widget/accessible-wxcc-widget.js
+      # (+ nav-icon.png, the Desktop navigation icon referenced by the layout)
       - name: Assemble Pages site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.DEPLOY_TARGET == 'github-pages'
         run: |
           mkdir -p site/accessible-wxcc-widget
-          cp dist/accessible-wxcc-widget.js dist/build-info.json site/accessible-wxcc-widget/
+          cp dist/accessible-wxcc-widget.js dist/build-info.json dist/nav-icon.png site/accessible-wxcc-widget/
           touch site/.nojekyll
 
       - name: Upload Pages artifact

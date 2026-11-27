@@ -67,6 +67,7 @@ Record results in the table (Pass/Fail + notes). Never put real customer numbers
 | T18 | Recent calls | Take an inbound call, let one ring out, make an outdial; switch pages in between | All three listed, newest first, as IN / MISSED / OUT; still listed after switching pages. | |
 | T19 | Call | Press "Call" on a test number, then "Call now"; also try Cancel and Escape | Outdial starts only after "Call now"; the call panel shows OUTBOUND. Cancel/Escape dial nothing. Button disabled during a call. | |
 | T20 | End call | During a connected test call press END CALL, then Escape; press again and "Yes, end call" | Escape keeps the call. "Yes, end call" ends it, panel shows WRAP-UP; Desktop's own panel agrees. | |
+| T21 | Navigation icon | Sign in; look at Desktop's left menu in the light and the dark theme; hover the icon | Headset icon visible in both themes; hovering or tabbing to it says "My Status"; clicking opens the widget page. | |
 
 If T1 fails with "STATUS NOT VERIFIED" after ~6 s, check that the layout binds
 `$STORE.agent.channelsStatesMap` (desktop-layout/README.md) and that the tenant uses

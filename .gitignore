@@ -33,3 +33,7 @@ Thumbs.db
 # Temporary
 tmp/
 .probe/
+
+# Full-size source artwork stays local; only the 64 px icon made from it
+# (public/nav-icon.png, scripts/make-nav-icon.py) is published.
+src/icon/

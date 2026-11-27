@@ -33,6 +33,17 @@ check(!/client[_-]?secret/i.test(code), 'Possible client secret found.');
 check(!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(code), 'Private key found.');
 check(!/Bearer\s+[A-Za-z0-9._-]{20,}/.test(code), 'Hard-coded bearer token found.');
 
+// Desktop navigation icon (public/nav-icon.png, made by scripts/make-nav-icon.py).
+// Small on purpose: Desktop shows it at about 20-24 px.
+const ICON = 'dist/nav-icon.png';
+const ICON_MAX_BYTES = 50 * 1024;
+check(existsSync(ICON), `Missing ${ICON}. It is copied from public/nav-icon.png by the build.`);
+if (existsSync(ICON)) {
+  const icon = readFileSync(ICON);
+  check(icon.subarray(1, 4).toString('latin1') === 'PNG', `${ICON} is not a PNG file.`);
+  check(icon.length < ICON_MAX_BYTES, `${ICON} is ${icon.length} bytes (limit ${ICON_MAX_BYTES}); use the 64 px icon, not the source artwork.`);
+}
+
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const sri = `sha384-${createHash('sha384').update(code).digest('base64')}`;
 writeFileSync(
